@@ -1,0 +1,67 @@
+{
+  "name": "star-tech-galaxy-infiltrators",
+  "productName": "STAR-Tech Galaxy Infiltrators",
+  "version": "1.0.0",
+  "description": "STAR-Tech: Galaxy Infiltrators — squad FPS infiltration game",
+  "author": "Oliver Hart (freddyfoxyten)",
+  "private": true,
+  "type": "module",
+  "main": "electron/main.cjs",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 45173",
+    "build": "vite build",
+    "preview": "vite preview --host 127.0.0.1 --port 45174",
+    "desktop": "npm run build && electron .",
+    "desktop:dev": "STARTECH_DEV=1 STARTECH_DEV_URL=http://127.0.0.1:45173 electron .",
+    "dist:win": "npm run build && electron-builder --win portable --x64",
+    "dist:linux": "npm run build && electron-builder --linux AppImage --x64",
+    "dist:dir": "npm run build && electron-builder --dir",
+    "dist": "npm run build && electron-builder --win portable --linux AppImage --x64"
+  },
+  "devDependencies": {
+    "@dimforge/rapier2d-compat": "0.20.0",
+    "@dimforge/rapier3d-compat": "0.20.0",
+    "@types/three": "0.185.4",
+    "electron": "^37.2.0",
+    "electron-builder": "^26.0.12",
+    "phaser": "3.90.0",
+    "three": "0.185.1",
+    "three.quarks": "0.17.1",
+    "typescript": "^5.9.2",
+    "vite": "^7.1.5"
+  },
+  "build": {
+    "appId": "com.freddyfoxyten.startech.galaxyinfiltrators",
+    "productName": "STAR-Tech Galaxy Infiltrators",
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "files": [
+      "electron/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "dist",
+        "to": "game",
+        "filter": ["**/*"]
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "portable",
+          "arch": ["x64"]
+        }
+      ],
+      "artifactName": "STAR-Tech-Galaxy-Infiltrators-${version}-portable.${ext}"
+    },
+    "linux": {
+      "target": ["AppImage"],
+      "category": "Game",
+      "artifactName": "STAR-Tech-Galaxy-Infiltrators-${version}.${ext}"
+    },
+    "asar": true
+  }
+}
