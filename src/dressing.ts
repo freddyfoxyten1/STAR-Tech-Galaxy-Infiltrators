@@ -20,7 +20,7 @@ import {
   type Material,
 } from "three";
 import type { Level, Room } from "./level";
-import { M, box, cyl, rbox } from "./models";
+import { M, box, cyl, rbox, sphere } from "./models";
 import { boothTex, bumpOf, cleanPanelTex, foamTex, glowSpriteTex, netTex, screenTex, wallStencilTex, wornMetalTex } from "./textures";
 
 /**
@@ -90,18 +90,22 @@ function makeWorn() {
 
 let clean: ReturnType<typeof makeClean> | null = null;
 function makeClean() {
-  const band = cleanPanelTex("band", "#7b8896", "#4b5663", 2, 1);
+  const band = cleanPanelTex("band", "#8a96a4", "#4f5a68", 2, 1, "#39c6ff");
+  const upper = cleanPanelTex("upper", "#d8e0e8", "#7a8794", 1, 1);
   return {
-    band: std(band, 0.32, 0.45, 0.8),
-    white: new MeshStandardMaterial({ color: 0xe9eef2, roughness: 0.3, metalness: 0.25 }),
-    trim: new MeshStandardMaterial({ color: 0x9aa6b2, roughness: 0.3, metalness: 0.6 }),
-    glow: new MeshStandardMaterial({ color: 0xc8f4ff, emissive: 0x7fdcff, emissiveIntensity: 1.5, roughness: 0.4 }),
-    glowWarm: new MeshStandardMaterial({ color: 0xffe2b8, emissive: 0xffc070, emissiveIntensity: 1.3, roughness: 0.4 }),
-    dark: new MeshStandardMaterial({ color: 0x1b2129, roughness: 0.5, metalness: 0.5 }),
-    foam: std(foamTex(), 0.95, 0, 3),
-    ledA: new MeshStandardMaterial({ color: 0x3cff78, emissive: 0x2cff6a, emissiveIntensity: 2 }),
-    ledB: new MeshStandardMaterial({ color: 0x55e6ff, emissive: 0x35d6ff, emissiveIntensity: 2 }),
-    ledC: new MeshStandardMaterial({ color: 0xffa040, emissive: 0xff7a10, emissiveIntensity: 2 }),
+    band: std(band, 0.28, 0.5, 0.9),
+    upper: std(upper, 0.3, 0.35, 0.7),
+    white: new MeshStandardMaterial({ color: 0xedf2f6, roughness: 0.26, metalness: 0.28 }),
+    trim: new MeshStandardMaterial({ color: 0xa8b4c0, roughness: 0.26, metalness: 0.65 }),
+    glow: new MeshStandardMaterial({ color: 0xc8f4ff, emissive: 0x7fdcff, emissiveIntensity: 1.85, roughness: 0.35 }),
+    glowWarm: new MeshStandardMaterial({ color: 0xffe2b8, emissive: 0xffc070, emissiveIntensity: 1.55, roughness: 0.35 }),
+    glowSoft: new MeshStandardMaterial({ color: 0xb8e8ff, emissive: 0x4ab8e0, emissiveIntensity: 1.1, roughness: 0.4 }),
+    dark: new MeshStandardMaterial({ color: 0x161b22, roughness: 0.48, metalness: 0.55 }),
+    glass: new MeshStandardMaterial({ color: 0x9fd8ff, transparent: true, opacity: 0.16, metalness: 1, roughness: 0.05, depthWrite: false }),
+    foam: std(foamTex(), 0.95, 0, 3.2),
+    ledA: new MeshStandardMaterial({ color: 0x3cff78, emissive: 0x2cff6a, emissiveIntensity: 2.2 }),
+    ledB: new MeshStandardMaterial({ color: 0x55e6ff, emissive: 0x35d6ff, emissiveIntensity: 2.2 }),
+    ledC: new MeshStandardMaterial({ color: 0xffa040, emissive: 0xff7a10, emissiveIntensity: 2.2 }),
   };
 }
 
@@ -205,6 +209,7 @@ export class Dresser {
     const W = worn!;
     for (const f of this.faces) {
       const id = f.room?.id ?? "";
+      const flicker = ["lcorr", "cargo", "bunk3", "fuel1"].includes(id);
       this.slab(f, 1, 0.85, 0.035, W.kick, 0.425);
       this.slab(f, 1, 0.12, 0.07, M.darkMetal, 0.06);
       this.slab(f, 1, 0.05, 0.06, M.steel, 0.875);
@@ -217,6 +222,11 @@ export class Dresser {
       else if (id === "armory") this.slab(f, 1, 0.03, 0.02, M.redGlow, 1.25);
       else if (id === "cargo" || id === "lcorr" || id === "conf") this.slab(f, 1, 0.02, 0.015, M.greenGlow, 2.4);
       else this.slab(f, 1, 0.015, 0.012, M.cyanGlow, 2.55);
+      // emergency bulkhead lighting storytelling in damaged corridors
+      if (flicker) {
+        this.slab(f, 1, 0.04, 0.025, M.redGlow, 2.7, 0.02);
+        if (hash(f.cx * 3, f.cz * 9) > 0.7) this.slab(f, 0.2, 0.12, 0.05, M.orangeGlow, 2.55, 0.06);
+      }
       const r = hash(f.cx * 7 + f.nx * 3, f.cz * 13 + f.nz * 5);
       if (r < 0.16) {
         this.slab(f, 0.6, 0.3, 0.02, M.vent, 0.45, 0.035);
@@ -229,7 +239,11 @@ export class Dresser {
         this.slab(f, 0.55, 0.42, 0.04, M.darkMetal, 1.55, 0.02);
         const scr = new MeshStandardMaterial({ map: screenTex(`wall${f.cx},${f.cz}`, r > 0.85 ? "#3cff78" : "#55e6ff"), emissive: r > 0.85 ? 0x0a4020 : 0x0a3040, emissiveIntensity: 0.8, roughness: 0.35, metalness: 0.1 });
         this.decal(f, scr, 0.48, 0.34, 1.55, 0, 0.045);
-        this.slab(f, 0.08, 0.08, 0.03, M.greenGlow, 1.85, 0.05, -0.2);
+        this.slab(f, 0.08, 0.08, 0.03, flicker ? M.redGlow : M.greenGlow, 1.85, 0.05, -0.2);
+      } else if (r > 0.7 && r <= 0.78) {
+        // emergency strobe / warning beacon housings
+        this.slab(f, 0.28, 0.18, 0.08, M.darkMetal, 2.55, 0.04);
+        this.slab(f, 0.16, 0.1, 0.04, flicker ? M.redGlow : M.orangeGlow, 2.55, 0.1);
       }
       // structural ribs every 2 m
       const c = f.u + 0.5;
@@ -241,7 +255,7 @@ export class Dresser {
           const [qx, qz] = this.corner(f, c, 0.125);
           box(f.alongX ? 0.1 : 0.012, H - 0.9, f.alongX ? 0.012 : 0.1, M.steel, qx, H / 2 + 0.1, qz, this.S);
           // rib-mounted conduit + LED
-          box(f.alongX ? 0.06 : 0.04, 0.04, f.alongX ? 0.04 : 0.06, M.greenGlow, qx, 2.1, qz, this.S);
+          box(f.alongX ? 0.06 : 0.04, 0.04, f.alongX ? 0.04 : 0.06, flicker ? M.orangeGlow : M.greenGlow, qx, 2.1, qz, this.S);
         }
       }
     }
@@ -313,8 +327,10 @@ export class Dresser {
           box(0.02, 0.02, 0.44, M.darkMetal, px + ox, H - 0.15, pz, this.S);
           for (const s of [-1, 1]) box(0.02, 0.12, 0.02, M.darkMetal, px + ox, H - 0.09, pz + s * 0.21, this.S);
         }
-        // soft glow strip under the cage
-        box(1.1, 0.02, 0.28, M.cyanGlow, px, H - 0.32, pz, this.S);
+        // soft glow strip under the cage — warmer/emergency in damaged rooms
+        const flicker = ["lcorr", "cargo", "bunk3", "fuel1"].includes(r.id);
+        box(1.1, 0.02, 0.28, flicker ? M.orangeGlow : M.cyanGlow, px, H - 0.32, pz, this.S);
+        if (flicker) box(0.3, 0.04, 0.3, M.redGlow, px + 0.55, H - 0.2, pz, this.S);
         // dangling power leads
         if (hash(px * 11, pz * 17) > 0.55) {
           const lead = cyl(0.015, 0.015, 0.45, M.cable, px + 0.5, H - 0.5, pz + 0.15, this.S, 5);
@@ -675,23 +691,43 @@ export class Dresser {
     for (const f of this.faces) {
       const id = f.room?.id ?? "";
       const dark = id === "t_dark";
+      const range = id === "t_range";
       const white = dark ? C.dark : C.white;
-      this.slab(f, 1, 0.85, 0.03, dark ? C.dark : C.band, 0.425);
-      this.slab(f, 1, 0.04, 0.035, dark ? C.dark : C.trim, 0.87);
+      this.slab(f, 1, 0.85, 0.032, dark ? C.dark : C.band, 0.425);
+      this.slab(f, 1, 0.045, 0.038, dark ? C.dark : C.trim, 0.87);
       this.slab(f, 1, 0.03, 0.035, dark ? M.redGlow : C.glow, 0.03, 0.005);
-      this.slab(f, 1, 0.14, 0.16, white, H - 0.07);
-      if (!dark) this.slab(f, 1, 0.02, 0.12, id === "t_ability" || id === "t_maze" || id === "t_arena" ? C.glowWarm : C.glow, H - 0.15, 0.02);
+      // upper clean paneling band
+      if (!dark) this.slab(f, 1, 1.55, 0.02, C.upper, 1.9, 0.002);
+      this.slab(f, 1, 0.16, 0.17, white, H - 0.08);
+      if (!dark) this.slab(f, 1, 0.022, 0.13, id === "t_ability" || id === "t_maze" || id === "t_arena" ? C.glowWarm : C.glow, H - 0.16, 0.02);
       if (f.win) continue;
-      if (!dark) this.slab(f, 1, 0.022, 0.018, C.glow, 1.14, 0);
+      if (!dark) {
+        this.slab(f, 1, 0.022, 0.018, C.glow, 1.14, 0);
+        // secondary mid LED rail
+        this.slab(f, 1, 0.012, 0.014, C.glowSoft, 2.35, 0.01);
+      }
+      // acoustic foam on the range back wall
+      if (range && f.nx < 0) this.slab(f, 0.95, 1.4, 0.04, C.foam, 1.1, 0.02);
       const c = f.u + 0.5;
       if (c % 2 === 0) {
         const nb = this.next(f);
         if (nb && !nb.win) {
           const [px, pz] = this.corner(f, c, 0.0175);
-          box(f.alongX ? 0.34 : 0.035, H - 0.14, f.alongX ? 0.035 : 0.34, white, px, (H - 0.14) / 2, pz, this.S);
+          box(f.alongX ? 0.36 : 0.038, H - 0.14, f.alongX ? 0.038 : 0.36, white, px, (H - 0.14) / 2, pz, this.S);
+          // column LED edge
+          if (!dark) {
+            const [qx, qz] = this.corner(f, c, 0.04);
+            box(f.alongX ? 0.04 : 0.015, H - 0.5, f.alongX ? 0.015 : 0.04, C.glow, qx, (H - 0.3) / 2, qz, this.S);
+          }
         }
       }
-      if (hash(f.cx * 5 + f.nx, f.cz * 11 + f.nz) < 0.1) this.slab(f, 0.5, 0.22, 0.01, M.vent, 0.4, 0.03);
+      const r = hash(f.cx * 5 + f.nx, f.cz * 11 + f.nz);
+      if (r < 0.1) this.slab(f, 0.5, 0.22, 0.01, M.vent, 0.4, 0.03);
+      else if (!dark && r > 0.88) {
+        // holographic wall plaque / status strip
+        this.slab(f, 0.55, 0.28, 0.03, C.dark, 1.7, 0.02);
+        this.slab(f, 0.48, 0.04, 0.015, C.glow, 1.78, 0.045);
+      }
     }
   }
 
@@ -707,16 +743,28 @@ export class Dresser {
         // the blacked-out breaker room keeps a dark ceiling so the flashlight lesson stays dark
         box(w, 0.01, d, C.dark, xc, H - 0.006, zc, this.S);
         for (let x = r.x0 + 2; x < r.x1 + 1; x += 2) box(0.12, 0.2, d, C.dark, x, H - 0.1, zc, this.S);
+        // emergency strobe housings (unlit until breaker resets — visual storytelling)
+        for (const [px, pz] of [[54, 22], [58, 26], [62, 24]]) {
+          box(0.25, 0.08, 0.25, C.dark, px, H - 0.12, pz, this.S);
+          box(0.12, 0.03, 0.12, M.redGlow, px, H - 0.16, pz, this.S);
+        }
         continue;
       }
-      for (let x = r.x0 + 2; x < r.x1 + 1; x += 2) box(0.07, 0.05, d, C.white, x, H - 0.025, zc, this.S);
-      for (let z = r.z0 + 2; z < r.z1 + 1; z += 2) box(w, 0.05, 0.07, C.white, xc, H - 0.025, z, this.S);
+      for (let x = r.x0 + 2; x < r.x1 + 1; x += 2) {
+        box(0.08, 0.06, d, C.white, x, H - 0.028, zc, this.S);
+        box(0.03, 0.02, d, C.glowSoft, x, H - 0.055, zc, this.S);
+      }
+      for (let z = r.z0 + 2; z < r.z1 + 1; z += 2) {
+        box(w, 0.06, 0.08, C.white, xc, H - 0.028, z, this.S);
+        box(w, 0.02, 0.03, C.glowSoft, xc, H - 0.055, z, this.S);
+      }
       const pan = this.panels(r);
       for (let x = r.x0 + 1; x < r.x1; x += 4)
         for (let z = r.z0 + 1; z < r.z1; z += 4) {
           if (pan.some(([px, pz]) => Math.abs(px - (x + 1)) < 1.2 && Math.abs(pz - (z + 1)) < 0.8)) continue;
           box(0.8, 0.02, 0.8, M.vent, x + 1, H - 0.012, z + 1, this.S);
           box(0.9, 0.03, 0.9, C.trim, x + 1, H - 0.006, z + 1, this.S);
+          box(0.55, 0.015, 0.55, C.glowSoft, x + 1, H - 0.02, z + 1, this.S);
         }
       // recessed light troughs in the wide rooms
       if (Math.min(w, d) >= 5 && r.light) {
@@ -745,6 +793,9 @@ export class Dresser {
       const x = i * 128;
       g.fillStyle = "#d9e2ea";
       g.fillRect(x + 12, 10, 104, 44);
+      g.strokeStyle = "rgba(57,198,255,0.55)";
+      g.lineWidth = 2;
+      g.strokeRect(x + 12, 10, 104, 44);
       g.fillStyle = "#1f3346";
       g.font = "bold 20px Consolas, monospace";
       g.textAlign = "center";
@@ -755,31 +806,53 @@ export class Dresser {
     plates.position.set(2.6 + 3.5 * 0.66, 1.78, 10.44);
     plates.rotation.y = Math.PI;
     this.S.add(plates);
-    for (const [x, z, r, m] of [[4.3, 4.9, 0.4, M.fabricGreen], [7.1, 3.6, -0.2, M.fabricBlue], [3.2, 9.4, 1.2, M.fabricGrey]] as const) {
+    // overhead LED strip above the lockers
+    box(5.4, 0.04, 0.12, C.glow, 5.2, 2.85, 10.35, this.S);
+    box(5.5, 0.06, 0.2, C.trim, 5.2, 2.9, 10.35, this.S);
+    for (const [x, z, r, m] of [[4.3, 4.9, 0.4, M.fabricGreen], [7.1, 3.6, -0.2, M.fabricBlue], [3.2, 9.4, 1.2, M.fabricGrey], [8.2, 9.2, -0.8, M.fabricGreen]] as const) {
       const bag = new Group();
       rbox(0.7, 0.3, 0.34, m, 0, 0.15, 0, bag, 0.13);
       box(0.4, 0.04, 0.05, M.leather, 0, 0.31, 0, bag);
+      rbox(0.15, 0.08, 0.08, M.darkMetal, 0.28, 0.2, 0, bag, 0.02);
       bag.rotation.y = r;
       bag.position.set(x, 0, z);
       this.S.add(bag);
     }
+    // helmet shelves on the side wall
+    for (const z of [3.5, 5.5, 7.5]) {
+      rbox(0.35, 0.06, 0.8, C.trim, 2.2, 1.4, z, this.S, 0.02);
+      sphere(0.16, M.gunmetal, 2.2, 1.55, z, this.S, 10);
+    }
     const [cc, cg] = this.canvas(1024, 256);
-    cg.strokeStyle = "rgba(90,200,255,0.55)";
-    cg.lineWidth = 6;
+    cg.strokeStyle = "rgba(90,200,255,0.65)";
+    cg.lineWidth = 8;
     cg.strokeRect(10, 10, 1004, 236);
-    cg.fillStyle = "rgba(90,200,255,0.6)";
-    cg.font = "bold 120px Impact, 'Arial Black', sans-serif";
+    cg.strokeStyle = "rgba(90,200,255,0.25)";
+    cg.lineWidth = 2;
+    cg.strokeRect(28, 28, 968, 200);
+    cg.fillStyle = "rgba(90,200,255,0.7)";
+    cg.font = "bold 110px Impact, 'Arial Black', sans-serif";
     cg.textAlign = "center";
     cg.textBaseline = "middle";
-    cg.fillText("STAR-TECH ACADEMY", 512, 132);
-    const crest = new Mesh(new PlaneGeometry(4.4, 1.1), new MeshStandardMaterial({ map: this.tex(cc), transparent: true, depthWrite: false, roughness: 0.3, polygonOffset: true, polygonOffsetFactor: -2 }));
+    cg.fillText("STAR-TECH ACADEMY", 512, 118);
+    cg.font = "bold 28px Consolas, monospace";
+    cg.fillStyle = "rgba(180,230,255,0.7)";
+    cg.fillText("TRAINING DECK · AUTHORIZED PERSONNEL", 512, 195);
+    const crest = new Mesh(new PlaneGeometry(4.6, 1.15), new MeshStandardMaterial({ map: this.tex(cc), transparent: true, depthWrite: false, roughness: 0.28, polygonOffset: true, polygonOffsetFactor: -2 }));
     crest.rotation.x = -Math.PI / 2;
     crest.position.set(5.9, 0.006, 7.2);
     this.S.add(crest);
-    // --- Movement course: lane lines
+    // crest glow ring
+    box(4.8, 0.008, 0.04, C.glow, 5.9, 0.01, 6.6, this.S);
+    box(4.8, 0.008, 0.04, C.glow, 5.9, 0.01, 7.8, this.S);
+    // --- Movement course: lane lines + chevron ticks
     for (const z of [5.6, 8.4]) box(22.8, 0.006, 0.06, C.glow, 22.7, 0.005, z, this.S);
-    // --- Firing Range: acoustic foam behind the targets, score boards
-    for (let z = 2; z < 13; z += 1) box(0.08, 1.3, 0.98, C.foam, 63.96, 0.75, z + 0.5, this.S);
+    for (let x = 14; x <= 32; x += 2) box(0.35, 0.006, 0.12, C.glowSoft, x, 0.005, 7, this.S);
+    // --- Firing Range: acoustic foam behind the targets, score boards, glass booth headers
+    for (let z = 2; z < 13; z += 1) {
+      box(0.08, 1.35, 0.98, C.foam, 63.96, 0.75, z + 0.5, this.S);
+      box(0.04, 1.2, 0.9, C.foam, 63.9, 2.1, z + 0.5, this.S);
+    }
     for (const z of [3.8, 11.2]) {
       const [sc, sg] = this.canvas(512, 256);
       sg.fillStyle = "#031424";
@@ -793,11 +866,18 @@ export class Dresser {
       sg.strokeStyle = "#6fe8ff";
       sg.lineWidth = 4;
       sg.strokeRect(6, 6, 500, 244);
-      rbox(0.08, 1.02, 1.84, C.dark, 63.94, 2.2, z, this.S, 0.02);
+      rbox(0.1, 1.1, 1.9, C.dark, 63.94, 2.25, z, this.S, 0.02);
+      box(0.03, 0.9, 1.7, C.glow, 63.88, 2.25, z, this.S);
       const p = new Mesh(new PlaneGeometry(1.72, 0.9), new MeshBasicMaterial({ map: this.tex(sc) }));
-      p.position.set(63.89, 2.2, z);
+      p.position.set(63.88, 2.25, z);
       p.rotation.y = -Math.PI / 2;
       this.S.add(p);
+    }
+    // range overhead gantry
+    box(14, 0.12, 0.2, C.trim, 54, H - 0.2, 7.5, this.S);
+    for (const x of [48, 52, 56, 60]) {
+      box(0.15, 0.08, 8, C.trim, x, H - 0.22, 7.5, this.S);
+      box(0.08, 0.03, 7.5, C.glow, x, H - 0.28, 7.5, this.S);
     }
     // --- Hacking Station: server racks with blinking lights
     const racks: [number, number, number][] = [[45.42, 26.45, Math.PI / 2], [45.42, 27.45, Math.PI / 2], [50.58, 26.45, -Math.PI / 2], [50.58, 27.45, -Math.PI / 2]];
@@ -805,35 +885,51 @@ export class Dresser {
     racks.forEach(([x, z, r], i) => {
       const g2 = new Group();
       rbox(0.9, 2.2, 0.7, C.dark, 0, 1.1, 0, g2, 0.02);
+      rbox(0.94, 0.08, 0.74, C.trim, 0, 2.22, 0, g2, 0.02);
       for (let k = 0; k < 9; k++) {
         box(0.8, 0.16, 0.02, M.vent, 0, 0.3 + k * 0.2, 0.355, g2);
         for (let j = 0; j < 3; j++) box(0.03, 0.03, 0.02, leds[(k + j + i) % 3], 0.28 + j * 0.05, 0.3 + k * 0.2, 0.37, g2);
       }
+      // cable loom out the back
+      for (let j = 0; j < 3; j++) cyl(0.015, 0.015, 0.5, M.cable, -0.2 + j * 0.2, 2.0, -0.4, g2, 5);
       lv.addProp(g2, x, z, r, { w: 0.9, d: 0.7, h: 2.2 });
     });
     lv.animated.push({
       update: (t) => {
-        C.ledA.emissiveIntensity = Math.sin(t * 9) > 0 ? 2.4 : 0.3;
-        C.ledB.emissiveIntensity = Math.sin(t * 5.3 + 1) > -0.3 ? 2 : 0.2;
-        C.ledC.emissiveIntensity = Math.sin(t * 13.7 + 2) > 0.5 ? 2.4 : 0.2;
+        C.ledA.emissiveIntensity = Math.sin(t * 9) > 0 ? 2.6 : 0.3;
+        C.ledB.emissiveIntensity = Math.sin(t * 5.3 + 1) > -0.3 ? 2.2 : 0.2;
+        C.ledC.emissiveIntensity = Math.sin(t * 13.7 + 2) > 0.5 ? 2.6 : 0.2;
       },
     });
     // --- Exam Arena: observation booth with instructors watching
-    rbox(6.4, 1.3, 0.2, C.white, 18, 2.65, 18.92, this.S, 0.05);
-    const booth = new Mesh(new PlaneGeometry(6, 1.0), new MeshBasicMaterial({ map: boothTex() }));
-    booth.position.set(18, 2.65, 18.8);
+    rbox(6.6, 1.4, 0.22, C.white, 18, 2.7, 18.92, this.S, 0.05);
+    rbox(6.8, 0.12, 0.28, C.trim, 18, 3.35, 18.9, this.S, 0.03);
+    const booth = new Mesh(new PlaneGeometry(6.2, 1.1), new MeshBasicMaterial({ map: boothTex() }));
+    booth.position.set(18, 2.7, 18.8);
     booth.rotation.y = Math.PI;
     this.S.add(booth);
-    const glass = new Mesh(new PlaneGeometry(6, 1.0), new MeshStandardMaterial({ color: 0x9fd8ff, transparent: true, opacity: 0.18, roughness: 0.05, metalness: 1, depthWrite: false }));
-    glass.position.set(18, 2.65, 18.76);
+    const glass = new Mesh(new PlaneGeometry(6.2, 1.1), C.glass);
+    glass.position.set(18, 2.7, 18.76);
     glass.rotation.y = Math.PI;
     this.S.add(glass);
-    box(6.3, 0.06, 0.2, C.trim, 18, 2.12, 18.86, this.S);
-    box(6.0, 0.02, 0.02, C.glow, 18, 2.1, 18.76, this.S);
-    for (const x of [16, 20]) box(0.06, 1.0, 0.06, C.trim, x, 2.65, 18.77, this.S);
+    box(6.5, 0.06, 0.22, C.trim, 18, 2.12, 18.86, this.S);
+    box(6.2, 0.02, 0.02, C.glow, 18, 2.1, 18.76, this.S);
+    box(6.2, 0.02, 0.02, C.glow, 18, 3.28, 18.76, this.S);
+    for (const x of [15.5, 18, 20.5]) box(0.06, 1.1, 0.06, C.trim, x, 2.7, 18.77, this.S);
+    // side observation windows
+    for (const x of [2.15, 29.85]) {
+      rbox(0.12, 1.0, 4.5, C.trim, x, 2.5, 15.5, this.S, 0.03);
+      const sideGlass = new Mesh(new PlaneGeometry(4.2, 0.85), C.glass);
+      sideGlass.position.set(x + (x < 10 ? 0.08 : -0.08), 2.5, 15.5);
+      sideGlass.rotation.y = Math.PI / 2;
+      this.S.add(sideGlass);
+    }
     // painted arena boundary
     for (const z of [12.5, 18.5]) box(27.4, 0.006, 0.08, M.hazard, 16.5, 0.005, z, this.S);
     for (const x of [2.5, 30.5]) box(0.08, 0.006, 6, M.hazard, x, 0.005, 15.5, this.S);
+    // arena center mark
+    box(1.2, 0.006, 0.06, C.glowWarm, 16, 0.005, 15.5, this.S);
+    box(0.06, 0.006, 1.2, C.glowWarm, 16, 0.005, 15.5, this.S);
   }
 
   private canvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {

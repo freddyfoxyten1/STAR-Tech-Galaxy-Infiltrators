@@ -76,12 +76,19 @@ export const M = {
   chrome: new MeshStandardMaterial({ color: 0xd6dade, metalness: 1, roughness: 0.18 }),
   blade: new MeshStandardMaterial({ color: 0xdfe3e7, metalness: 1, roughness: 0.12 }),
   vent: pbr(panelTex("vent", "#1c1e21", "#050505", 1, 6), { color: 0xffffff, metal: 0.6, rough: 0.6, bump: 2 }),
+  scarred: pbr(wornMetalTex("scar", "#4a4e54", { cols: 3, rows: 2, rust: 9 }), { color: 0xa8adb2, metal: 0.78, rough: 0.58, bump: 2.2 }),
+  weld: new MeshStandardMaterial({ color: 0x9aa0a6, metalness: 0.95, roughness: 0.35 }),
+  hydra: new MeshStandardMaterial({ color: 0xb8c0c6, metalness: 0.92, roughness: 0.22 }),
   // heroes
   armor: pbr(armourTex("heroA", "#1d231f"), { color: 0xffffff, metal: 0.55, rough: 0.32, bump: 0.8 }),
   armorLight: pbr(armourTex("heroB", "#2c352f"), { color: 0xffffff, metal: 0.5, rough: 0.38, bump: 0.8 }),
+  armorHeavy: pbr(armourTex("heroH", "#141a16"), { color: 0xffffff, metal: 0.62, rough: 0.28, bump: 1.0 }),
   suit: pbr(fabricTex("suit", "#15191a"), { color: 0xffffff, metal: 0.05, rough: 0.9, bump: 1 }),
+  undersuit: pbr(fabricTex("under", "#0e1112"), { color: 0xffffff, metal: 0.02, rough: 0.95, bump: 1.2 }),
   pouch: pbr(fabricTex("pouch", "#3a4130"), { color: 0xffffff, metal: 0.05, rough: 0.85, bump: 1.4 }),
+  molle: pbr(fabricTex("molle", "#2e3428"), { color: 0xffffff, metal: 0.04, rough: 0.88, bump: 1.6 }),
   rubber: new MeshStandardMaterial({ color: 0x131416, roughness: 0.85, metalness: 0.1 }),
+  bootSole: new MeshStandardMaterial({ color: 0x0a0b0c, roughness: 0.92, metalness: 0.05 }),
   visor: new MeshStandardMaterial({ color: 0xe0a820, metalness: 1, roughness: 0.1, emissive: 0x6a4400, emissiveIntensity: 0.5 }),
   // glows
   greenGlow: glow(0x3cff7a, 0x2cff6a),
@@ -277,38 +284,81 @@ export interface RobotRig {
   scrapMats: Material[];
 }
 
+/** Welded plate seam line (thin raised bead). */
+function weldSeam(parent: Object3D, w: number, x: number, y: number, z: number, axis: "x" | "y" | "z" = "x"): void {
+  if (axis === "x") box(w, 0.008, 0.008, M.weld, x, y, z, parent);
+  else if (axis === "y") box(0.008, w, 0.008, M.weld, x, y, z, parent);
+  else box(0.008, 0.008, w, M.weld, x, y, z, parent);
+}
+
+/** Row of status LEDs. */
+function statusLeds(parent: Object3D, x: number, y: number, z: number, n: number, spacing: number, mats: Material[] = [M.redGlow, M.orangeGlow, M.redGlow]): void {
+  for (let i = 0; i < n; i++) {
+    const m = mats[i % mats.length];
+    box(0.022, 0.022, 0.012, m, x + i * spacing, y, z, parent);
+  }
+}
+
+/** Battle-scar gouge / dent plate. */
+function scarPlate(parent: Object3D, w: number, h: number, d: number, x: number, y: number, z: number, ry = 0): void {
+  const p = rbox(w, h, d, M.scarred, x, y, z, parent, Math.min(w, h, d) * 0.2);
+  p.rotation.y = ry;
+}
+
 function newEye(parent: Object3D, r: number, x: number, y: number, z: number): [Mesh, MeshStandardMaterial] {
   const mat = new MeshStandardMaterial({ color: 0xff2a1a, emissive: 0xff2010, emissiveIntensity: 3.2 });
-  const socket = cyl(r * 1.6, r * 1.9, r * 0.9, M.darkMetal, x, y, z - r * 0.35, parent, 16);
+  // recessed armoured socket with bolted flange
+  const socket = cyl(r * 1.75, r * 2.05, r * 1.05, M.darkMetal, x, y, z - r * 0.4, parent, 18);
   socket.rotation.x = Math.PI / 2;
-  const ring = torus(r * 1.35, r * 0.18, M.chrome, parent);
-  ring.position.set(x, y, z + r * 0.05);
-  // outer targeting reticle glow
-  const glowRing = torus(r * 1.55, r * 0.06, M.redGlow, parent);
-  glowRing.position.set(x, y, z + r * 0.12);
-  // armoured brow over the eye
-  rbox(r * 4, r * 0.7, r * 1.6, M.gunmetal, x, y + r * 1.7, z - r * 0.2, parent);
-  // side sensor studs
-  for (const s of [-1, 1]) {
-    sphere(r * 0.22, M.redGlow, x + s * r * 1.8, y, z + r * 0.15, parent, 6);
-    rbox(r * 0.35, r * 0.9, r * 0.5, M.darkMetal, x + s * r * 2.1, y + r * 0.2, z - r * 0.1, parent);
+  const flange = cyl(r * 2.2, r * 2.2, r * 0.22, M.gunmetal, x, y, z - r * 0.75, parent, 18);
+  flange.rotation.x = Math.PI / 2;
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    cyl(r * 0.12, r * 0.12, r * 0.18, M.chrome, x + Math.cos(a) * r * 1.95, y + Math.sin(a) * r * 1.95, z - r * 0.7, parent, 6).rotation.x = Math.PI / 2;
   }
-  const eye = sphere(r, mat, x, y, z, parent, 16);
-  eye.scale.z = 0.6;
-  // iris slit
-  box(r * 0.15, r * 1.1, r * 0.05, M.gunBlack, x, y, z + r * 0.55, parent);
+  const ring = torus(r * 1.4, r * 0.2, M.chrome, parent);
+  ring.position.set(x, y, z + r * 0.02);
+  const glowRing = torus(r * 1.65, r * 0.055, M.redGlow, parent);
+  glowRing.position.set(x, y, z + r * 0.1);
+  // heavy armoured brow with weld seams
+  rbox(r * 4.4, r * 0.85, r * 1.8, M.gunmetal, x, y + r * 1.85, z - r * 0.15, parent, r * 0.15);
+  weldSeam(parent, r * 3.6, x, y + r * 2.15, z + r * 0.55);
+  rbox(r * 3.8, r * 0.35, r * 0.9, M.scarred, x, y + r * 1.55, z + r * 0.5, parent);
+  // side sensor pods + targeting LEDs
+  for (const s of [-1, 1]) {
+    rbox(r * 0.55, r * 1.1, r * 0.7, M.darkMetal, x + s * r * 2.25, y + r * 0.15, z - r * 0.05, parent, r * 0.1);
+    sphere(r * 0.28, M.redGlow, x + s * r * 1.95, y, z + r * 0.2, parent, 8);
+    cyl(r * 0.18, r * 0.22, r * 0.5, M.hydra, x + s * r * 2.5, y - r * 0.3, z, parent, 8).rotation.z = s * 0.4;
+    box(r * 0.12, r * 0.12, r * 0.08, M.orangeGlow, x + s * r * 2.35, y + r * 0.55, z + r * 0.25, parent);
+  }
+  // lens
+  const eye = sphere(r, mat, x, y, z, parent, 18);
+  eye.scale.z = 0.55;
+  // iris aperture blades
+  for (let i = 0; i < 4; i++) {
+    const a = (i / 4) * Math.PI;
+    const blade = box(r * 0.12, r * 0.95, r * 0.04, M.gunBlack, x, y, z + r * 0.52, parent);
+    blade.rotation.z = a;
+  }
+  box(r * 0.18, r * 1.15, r * 0.05, M.gunBlack, x, y, z + r * 0.58, parent);
+  // micro targeting reticle
+  torus(r * 0.55, r * 0.04, M.redGlow, parent).position.set(x, y, z + r * 0.35);
   return [eye, mat];
 }
 
 function antennaCluster(parent: Object3D, x: number, y: number, z: number, n: number, h: number, lean = -0.18): void {
+  // mount plate
+  rbox(0.08 + n * 0.025, 0.04, 0.06, M.darkMetal, x, y, z, parent, 0.01);
   for (let i = 0; i < n; i++) {
-    const hh = h * (0.6 + (i % 3) * 0.25);
-    const ox = x + (i - (n - 1) / 2) * 0.04;
-    const a = new Vector3(ox, y, z + (i % 2) * 0.03);
-    const b = new Vector3(ox + (i - (n - 1) / 2) * 0.03, y + hh, z + lean * hh);
-    span(a, b, 0.009, M.darkMetal, parent, 5, 0.014);
-    cyl(0.018, 0.018, 0.035, M.darkMetal, ox, y + 0.02, a.z, parent, 6);
-    if (i % 2 === 0) sphere(0.016, M.redGlow, b.x, b.y, b.z, parent, 6);
+    const hh = h * (0.55 + (i % 3) * 0.28);
+    const ox = x + (i - (n - 1) / 2) * 0.038;
+    const a = new Vector3(ox, y + 0.02, z + (i % 2) * 0.028);
+    const b = new Vector3(ox + (i - (n - 1) / 2) * 0.028, y + hh, z + lean * hh);
+    span(a, b, 0.008, M.darkMetal, parent, 5, 0.013);
+    span(a.clone().add(new Vector3(0.01, 0, 0)), b.clone().lerp(a, 0.3), 0.005, M.hydra, parent, 4);
+    cyl(0.016, 0.016, 0.03, M.gunmetal, ox, y + 0.025, a.z, parent, 6);
+    if (i % 2 === 0) sphere(0.015, M.redGlow, b.x, b.y, b.z, parent, 6);
+    else box(0.012, 0.012, 0.012, M.orangeGlow, b.x, b.y, b.z, parent);
   }
 }
 
@@ -317,121 +367,179 @@ interface LegOut {
   knee: Group;
 }
 
-/** Armoured mech leg. Normal knees bend backward; reverse (digitigrade) legs bend forward. */
+/** Armoured industrial mech leg with exposed hydraulics and welded plate seams. */
 function mechLeg(body: Group, side: number, spread: number, thigh: number, shin: number, t: number, reverse: boolean): LegOut {
   const footH = t * 0.45;
   const hipY = thigh + shin + footH;
   const hip = pivot(body, side * spread, hipY, 0);
-  // hip actuator
-  const axle = cyl(t * 0.55, t * 0.55, t * 1.2, M.darkMetal, 0, 0, 0, hip, 14);
+  // hip actuator housing with chrome axle + hydraulic feed
+  const axle = cyl(t * 0.58, t * 0.58, t * 1.35, M.darkMetal, 0, 0, 0, hip, 16);
   axle.rotation.z = Math.PI / 2;
-  cyl(t * 0.3, t * 0.3, t * 1.35, M.chrome, 0, 0, 0, hip, 10).rotation.z = Math.PI / 2;
+  cyl(t * 0.32, t * 0.32, t * 1.5, M.hydra, 0, 0, 0, hip, 12).rotation.z = Math.PI / 2;
+  for (const s of [-1, 1]) {
+    cyl(t * 0.18, t * 0.18, t * 0.2, M.chrome, s * t * 0.7, 0, 0, hip, 8).rotation.z = Math.PI / 2;
+    box(t * 0.08, t * 0.08, t * 0.06, M.redGlow, s * t * 0.55, t * 0.35, t * 0.2, hip);
+  }
+  rbox(t * 0.9, t * 0.55, t * 0.7, M.gunmetal, side * t * 0.15, t * 0.15, 0, hip, t * 0.08);
   let knee: Group;
   if (!reverse) {
-    rbox(t, thigh, t * 1.15, M.darkMetal, 0, -thigh / 2, 0, hip);
-    const plate = rbox(t * 1.25, thigh * 0.85, t * 0.35, M.gunmetal, side * t * 0.05, -thigh * 0.48, t * 0.62, hip);
-    plate.rotation.x = -0.08;
-    rbox(t * 0.35, thigh * 0.7, t * 1.0, M.gunmetal, side * t * 0.62, -thigh * 0.5, 0, hip);
-    piston(hip, new Vector3(0, -t * 0.4, -t * 0.62), new Vector3(0, -thigh + t * 0.2, -t * 0.62), t * 0.14);
+    // thigh armour with layered plates + weld seams
+    rbox(t * 1.05, thigh, t * 1.2, M.darkMetal, 0, -thigh / 2, 0, hip, t * 0.08);
+    weldSeam(hip, thigh * 0.85, side * t * 0.52, -thigh / 2, t * 0.1, "y");
+    const plate = rbox(t * 1.35, thigh * 0.88, t * 0.38, M.gunmetal, side * t * 0.04, -thigh * 0.48, t * 0.68, hip, t * 0.06);
+    plate.rotation.x = -0.1;
+    rbox(t * 1.1, thigh * 0.35, t * 0.2, M.scarred, 0, -thigh * 0.35, t * 0.78, hip);
+    rbox(t * 0.4, thigh * 0.75, t * 1.05, M.gunmetal, side * t * 0.68, -thigh * 0.5, 0, hip, t * 0.05);
+    rbox(t * 0.14, thigh * 0.55, t * 0.9, M.hazard, side * t * 0.78, -thigh * 0.48, 0, hip);
+    // dual hydraulic pistons
+    piston(hip, new Vector3(0, -t * 0.35, -t * 0.7), new Vector3(0, -thigh + t * 0.25, -t * 0.68), t * 0.15);
+    piston(hip, new Vector3(side * t * 0.35, -t * 0.3, -t * 0.5), new Vector3(side * t * 0.3, -thigh + t * 0.3, -t * 0.45), t * 0.1);
+    cable(hip, [[side * t * 0.5, -t * 0.2, -t * 0.4], [side * t * 0.6, -thigh * 0.45, -t * 0.55], [side * t * 0.45, -thigh * 0.85, -t * 0.3]], t * 0.065);
     knee = pivot(hip, 0, -thigh, 0);
-    const kj = cyl(t * 0.5, t * 0.5, t * 1.1, M.darkMetal, 0, 0, 0, knee, 14);
+    const kj = cyl(t * 0.55, t * 0.55, t * 1.2, M.darkMetal, 0, 0, 0, knee, 16);
     kj.rotation.z = Math.PI / 2;
-    rbox(t * 1.05, t * 0.8, t * 0.5, M.gunmetal, 0, t * 0.05, t * 0.55, knee);
-    rbox(t * 0.85, shin, t * 0.95, M.darkMetal, 0, -shin / 2, -t * 0.05, knee);
-    const guard = rbox(t * 1.2, shin * 0.8, t * 0.4, M.gunmetal, 0, -shin * 0.45, t * 0.52, knee);
-    guard.rotation.x = 0.06;
-    piston(knee, new Vector3(0, -t * 0.3, -t * 0.55), new Vector3(0, -shin + t * 0.3, -t * 0.55), t * 0.12);
-    cable(knee, [[side * t * 0.45, 0, -t * 0.3], [side * t * 0.55, -shin * 0.4, -t * 0.4], [side * t * 0.4, -shin * 0.9, -t * 0.2]], t * 0.07);
+    cyl(t * 0.28, t * 0.28, t * 1.3, M.hydra, 0, 0, 0, knee, 10).rotation.z = Math.PI / 2;
+    rbox(t * 1.15, t * 0.9, t * 0.55, M.gunmetal, 0, t * 0.05, t * 0.6, knee, t * 0.08);
+    statusLeds(knee, -t * 0.25, t * 0.35, t * 0.85, 3, t * 0.25);
+    // shin with greave plating
+    rbox(t * 0.9, shin, t * 1.0, M.darkMetal, 0, -shin / 2, -t * 0.04, knee, t * 0.07);
+    weldSeam(knee, shin * 0.7, t * 0.45, -shin / 2, 0, "y");
+    const guard = rbox(t * 1.3, shin * 0.82, t * 0.42, M.gunmetal, 0, -shin * 0.45, t * 0.55, knee, t * 0.06);
+    guard.rotation.x = 0.07;
+    rbox(t * 1.15, shin * 0.2, t * 0.25, M.scarred, 0, -shin * 0.25, t * 0.68, knee);
+    rbox(t * 0.12, shin * 0.5, t * 0.85, M.hazard, side * t * 0.5, -shin * 0.5, 0, knee);
+    piston(knee, new Vector3(0, -t * 0.25, -t * 0.6), new Vector3(0, -shin + t * 0.28, -t * 0.55), t * 0.13);
+    cable(knee, [[side * t * 0.48, 0, -t * 0.35], [side * t * 0.58, -shin * 0.4, -t * 0.45], [side * t * 0.42, -shin * 0.9, -t * 0.2]], t * 0.07);
     const ankle = pivot(knee, 0, -shin, 0);
-    sphere(t * 0.42, M.darkMetal, 0, 0, 0, ankle, 12);
-    rbox(t * 1.4, footH, t * 2.4, M.gunmetal, 0, -footH / 2, t * 0.35, ankle);
-    rbox(t * 1.5, footH * 0.5, t * 0.8, M.darkMetal, 0, -footH * 0.75, t * 1.45, ankle);
-    rbox(t * 1.2, footH * 0.6, t * 0.6, M.darkMetal, 0, -footH * 0.7, -t * 0.7, ankle);
+    sphere(t * 0.45, M.darkMetal, 0, 0, 0, ankle, 14);
+    // articulated clawed foot
+    rbox(t * 1.5, footH, t * 2.5, M.gunmetal, 0, -footH / 2, t * 0.4, ankle, t * 0.08);
+    rbox(t * 1.6, footH * 0.45, t * 0.85, M.darkMetal, 0, -footH * 0.75, t * 1.5, ankle);
+    rbox(t * 1.25, footH * 0.55, t * 0.65, M.darkMetal, 0, -footH * 0.7, -t * 0.75, ankle);
+    for (const toe of [-1, 0, 1]) rbox(t * 0.38, footH * 0.35, t * 0.55, M.scarred, toe * t * 0.5, -footH * 0.85, t * 1.9, ankle, t * 0.05);
+    box(t * 0.9, 0.015, t * 1.6, M.hazard, 0, -footH * 0.15, t * 0.5, ankle);
   } else {
-    const th = rbox(t, thigh, t * 1.2, M.darkMetal, 0, -thigh / 2, t * 0.45, hip);
+    // digitigrade: angled thigh
+    const th = rbox(t * 1.05, thigh, t * 1.25, M.darkMetal, 0, -thigh / 2, t * 0.48, hip, t * 0.08);
     th.rotation.x = 0.55;
-    const tp = rbox(t * 1.3, thigh * 0.8, t * 0.35, M.gunmetal, 0, -thigh * 0.45, t * 0.95, hip);
+    weldSeam(hip, thigh * 0.7, side * t * 0.5, -thigh * 0.5, t * 0.55, "y");
+    const tp = rbox(t * 1.4, thigh * 0.82, t * 0.38, M.gunmetal, 0, -thigh * 0.45, t * 1.0, hip, t * 0.06);
     tp.rotation.x = 0.55;
+    rbox(t * 0.15, thigh * 0.5, t * 0.9, M.hazard, side * t * 0.6, -thigh * 0.5, t * 0.5, hip).rotation.x = 0.55;
+    piston(hip, new Vector3(0, -t * 0.2, t * 0.1), new Vector3(0, -thigh * 0.75, t * 0.7), t * 0.14);
     knee = pivot(hip, 0, -thigh * 0.86, thigh * 0.5);
-    const kj = cyl(t * 0.55, t * 0.55, t * 1.2, M.darkMetal, 0, 0, 0, knee, 14);
+    const kj = cyl(t * 0.58, t * 0.58, t * 1.25, M.darkMetal, 0, 0, 0, knee, 16);
     kj.rotation.z = Math.PI / 2;
-    rbox(t * 1.1, t * 0.9, t * 0.6, M.gunmetal, 0, 0.02, t * 0.5, knee);
-    const sh = rbox(t * 0.9, shin * 1.08, t * 1.0, M.darkMetal, 0, -shin * 0.45, -shin * 0.27, knee);
+    cyl(t * 0.3, t * 0.3, t * 1.35, M.hydra, 0, 0, 0, knee, 10).rotation.z = Math.PI / 2;
+    rbox(t * 1.2, t * 1.0, t * 0.65, M.gunmetal, 0, 0.02, t * 0.55, knee, t * 0.08);
+    statusLeds(knee, -t * 0.3, t * 0.4, t * 0.85, 2, t * 0.3, [M.redGlow, M.orangeGlow]);
+    const sh = rbox(t * 0.95, shin * 1.1, t * 1.05, M.darkMetal, 0, -shin * 0.45, -shin * 0.28, knee, t * 0.07);
     sh.rotation.x = -0.55;
-    piston(knee, new Vector3(0, -t * 0.2, t * 0.35), new Vector3(0, -shin * 0.85, -shin * 0.35), t * 0.14);
+    rbox(t * 1.15, shin * 0.7, t * 0.35, M.gunmetal, 0, -shin * 0.4, -shin * 0.05, knee).rotation.x = -0.55;
+    piston(knee, new Vector3(0, -t * 0.2, t * 0.4), new Vector3(0, -shin * 0.85, -shin * 0.35), t * 0.15);
+    cable(knee, [[side * t * 0.4, 0, t * 0.2], [side * t * 0.5, -shin * 0.4, -shin * 0.1], [side * t * 0.35, -shin * 0.8, -shin * 0.35]], t * 0.07);
     const ankle = pivot(knee, 0, -shin * 0.92, -shin * 0.5);
-    sphere(t * 0.45, M.darkMetal, 0, 0, 0, ankle, 12);
-    rbox(t * 1.7, footH, t * 2.6, M.gunmetal, 0, -footH * 0.4, t * 0.5, ankle);
-    for (const s of [-1, 0, 1]) rbox(t * 0.45, footH * 0.6, t * 0.9, M.darkMetal, s * t * 0.55, -footH * 0.6, t * 1.9, ankle);
-    rbox(t * 0.6, footH * 0.6, t * 0.9, M.darkMetal, 0, -footH * 0.6, -t * 0.9, ankle);
+    sphere(t * 0.48, M.darkMetal, 0, 0, 0, ankle, 14);
+    rbox(t * 1.8, footH, t * 2.7, M.gunmetal, 0, -footH * 0.4, t * 0.55, ankle, t * 0.08);
+    for (const s of [-1, 0, 1]) rbox(t * 0.48, footH * 0.55, t * 0.95, M.scarred, s * t * 0.58, -footH * 0.6, t * 1.95, ankle, t * 0.05);
+    rbox(t * 0.65, footH * 0.55, t * 0.95, M.darkMetal, 0, -footH * 0.6, -t * 0.95, ankle);
+    box(t * 1.2, 0.015, t * 1.8, M.hazard, 0, -footH * 0.1, t * 0.6, ankle);
   }
   return { hip, knee };
 }
 
-/** Hunched mech torso with ribbed faceplate head, number plate, chest eye, vents and antennas. */
+/** Hunched industrial mech torso: ribbed faceplate, hydraulics, hazard stripes, battle scarring. */
 function mechTorso(body: Group, w: number, h: number, d: number, y: number, num: string): [Mesh, MeshStandardMaterial] {
-  // pelvis + waist
-  rbox(w * 0.62, h * 0.3, d * 0.7, M.darkMetal, 0, y - h * 0.68, 0, body);
-  cyl(w * 0.2, w * 0.24, h * 0.3, M.chrome, 0, y - h * 0.45, 0, body, 14);
-  for (let i = 0; i < 3; i++) rbox(w * (0.5 - i * 0.04), h * 0.09, d * 0.62, M.darkMetal, 0, y - h * 0.52 + i * h * 0.1, d * 0.03, body);
-  const upper = pivot(body, 0, y, 0);
-  upper.rotation.x = 0.1; // hunched forward
-  // main chest block
-  rbox(w, h, d, M.gunmetal, 0, 0, 0, upper, Math.min(w, h, d) * 0.12);
-  // V chest plates + hazard warning chevrons
-  for (const s of [-1, 1]) {
-    const p = rbox(w * 0.54, h * 0.82, d * 0.16, M.gunmetal, s * w * 0.24, -h * 0.02, d * 0.52, upper);
-    p.rotation.y = -s * 0.28;
-    rbox(w * 0.1, h * 0.5, d * 0.1, M.darkMetal, s * w * 0.44, -h * 0.05, d * 0.46, upper);
-    rbox(w * 0.08, h * 0.55, d * 0.04, M.hazard, s * w * 0.32, -h * 0.05, d * 0.58, upper).rotation.y = -s * 0.28;
+  // pelvis + waist with actuator rings
+  rbox(w * 0.65, h * 0.32, d * 0.72, M.darkMetal, 0, y - h * 0.7, 0, body, w * 0.06);
+  scarPlate(body, w * 0.2, h * 0.15, d * 0.08, w * 0.28, y - h * 0.68, d * 0.3);
+  cyl(w * 0.22, w * 0.26, h * 0.32, M.hydra, 0, y - h * 0.46, 0, body, 16);
+  for (let i = 0; i < 4; i++) {
+    rbox(w * (0.52 - i * 0.04), h * 0.08, d * 0.64, M.darkMetal, 0, y - h * 0.54 + i * h * 0.09, d * 0.04, body, w * 0.03);
+    if (i % 2 === 0) weldSeam(body, w * 0.4, 0, y - h * 0.54 + i * h * 0.09 + h * 0.04, d * 0.36);
   }
-  // glowing chest rib slits
-  for (let i = 0; i < 4; i++) box(w * 0.5, h * 0.02, 0.01, M.redGlow, 0, h * 0.2 - i * h * 0.12, d * 0.52, upper);
-  // unit plate (e.g. "V1.5"): a wide stamped plate so the version number fits
+  for (const s of [-1, 1]) piston(body, new Vector3(s * w * 0.28, y - h * 0.72, d * 0.15), new Vector3(s * w * 0.32, y - h * 0.35, d * 0.1), w * 0.035);
+  const upper = pivot(body, 0, y, 0);
+  upper.rotation.x = 0.1;
+  // main chest block — layered armour
+  rbox(w, h, d, M.gunmetal, 0, 0, 0, upper, Math.min(w, h, d) * 0.12);
+  weldSeam(upper, w * 0.85, 0, h * 0.35, d * 0.5);
+  weldSeam(upper, h * 0.7, w * 0.48, 0, d * 0.3, "y");
+  weldSeam(upper, h * 0.7, -w * 0.48, 0, d * 0.3, "y");
+  // V chest plates + hazard chevrons
+  for (const s of [-1, 1]) {
+    const p = rbox(w * 0.55, h * 0.84, d * 0.18, M.gunmetal, s * w * 0.25, -h * 0.02, d * 0.54, upper, w * 0.05);
+    p.rotation.y = -s * 0.28;
+    rbox(w * 0.12, h * 0.55, d * 0.12, M.darkMetal, s * w * 0.46, -h * 0.05, d * 0.48, upper);
+    rbox(w * 0.09, h * 0.58, d * 0.045, M.hazard, s * w * 0.34, -h * 0.05, d * 0.6, upper).rotation.y = -s * 0.28;
+    scarPlate(upper, w * 0.18, h * 0.2, d * 0.06, s * w * 0.3, h * 0.15, d * 0.58, -s * 0.28);
+  }
+  // glowing chest rib slits + coolant pipes
+  for (let i = 0; i < 5; i++) {
+    box(w * 0.52, h * 0.018, 0.012, M.redGlow, 0, h * 0.22 - i * h * 0.1, d * 0.545, upper);
+    if (i < 3) cyl(w * 0.02, w * 0.02, d * 0.3, M.hydra, (i - 1) * w * 0.12, -h * 0.35, d * 0.35, upper, 6).rotation.x = Math.PI / 2;
+  }
+  // unit plate
   const plateMat = new MeshStandardMaterial({ map: labelTex(num, "#1c1f22", "#a2a8ae", 256, 152, `bold ${plateFont(num)}px Impact, Arial Black, sans-serif`), metalness: 0.55, roughness: 0.45 });
   plateMat.bumpMap = bumpOf(plateMat.map!);
   plateMat.bumpScale = 2;
   const plate = new Mesh(cached(`plt${r3(w)}`, () => new PlaneGeometry(w * 0.44, w * 0.26)), plateMat);
-  plate.position.set(0, -h * 0.12, d * 0.62);
+  plate.position.set(0, -h * 0.12, d * 0.64);
   upper.add(plate);
-  rbox(w * 0.48, w * 0.3, d * 0.06, M.darkMetal, 0, -h * 0.12, d * 0.58, upper);
-  // shoulder yoke
-  rbox(w * 1.12, h * 0.16, d * 0.9, M.darkMetal, 0, h * 0.48, -d * 0.05, upper);
-  // head / sensor block with ribbed faceplate
-  const head = pivot(upper, 0, h * 0.62, d * 0.22);
-  rbox(w * 0.42, h * 0.42, d * 0.62, M.gunmetal, 0, 0, 0, head);
-  for (let i = 0; i < 5; i++) rbox(w * 0.36, h * 0.035, d * 0.08, M.darkMetal, 0, h * 0.14 - i * h * 0.065, d * 0.32, head);
-  box(w * 0.3, h * 0.03, 0.01, M.redGlow, 0, h * 0.2, d * 0.35, head);
-  rbox(w * 0.46, h * 0.08, d * 0.66, M.darkMetal, 0, h * 0.22, 0, head);
-  for (const s of [-1, 1]) rbox(w * 0.08, h * 0.3, d * 0.5, M.darkMetal, s * w * 0.24, 0, -d * 0.02, head);
-  // back pack: vents + exhausts
-  rbox(w * 0.7, h * 0.7, d * 0.4, M.darkMetal, 0, h * 0.05, -d * 0.62, upper);
+  rbox(w * 0.5, w * 0.32, d * 0.07, M.darkMetal, 0, -h * 0.12, d * 0.6, upper);
+  statusLeds(upper, -w * 0.12, -h * 0.28, d * 0.64, 4, w * 0.08, [M.redGlow, M.orangeGlow, M.redGlow, M.greenGlow]);
+  // shoulder yoke with bolt heads
+  rbox(w * 1.15, h * 0.18, d * 0.92, M.darkMetal, 0, h * 0.5, -d * 0.04, upper, w * 0.05);
   for (const s of [-1, 1]) {
-    const ex = cyl(w * 0.07, w * 0.09, h * 0.45, M.darkMetal, s * w * 0.18, h * 0.35, -d * 0.82, upper, 12);
-    ex.rotation.x = -0.25;
-    cyl(w * 0.05, w * 0.05, 0.02, M.vent, s * w * 0.18, h * 0.58, -d * 0.88, upper, 12);
+    for (let i = 0; i < 3; i++) cyl(w * 0.03, w * 0.03, h * 0.04, M.chrome, s * w * (0.35 + i * 0.12), h * 0.58, d * 0.3, upper, 6);
   }
-  rbox(w * 0.5, h * 0.3, 0.03, M.vent, 0, -h * 0.1, -d * 0.83, upper);
-  // antenna clusters
-  antennaCluster(upper, -w * 0.32, h * 0.56, -d * 0.35, 4, h * 0.9);
-  antennaCluster(upper, w * 0.32, h * 0.56, -d * 0.35, 4, h * 0.9);
-  antennaCluster(head, 0, h * 0.26, -d * 0.1, 3, h * 0.6);
-  // cables from back to shoulders
-  for (const s of [-1, 1]) cable(upper, [[s * w * 0.3, h * 0.2, -d * 0.7], [s * w * 0.55, h * 0.45, -d * 0.55], [s * w * 0.6, h * 0.3, -d * 0.1]], w * 0.03);
-  // the eye sits below the number plate on the chest
-  return newEye(upper, w * 0.075, 0, -h * 0.42, d * 0.55);
+  // head / sensor block with ribbed faceplate
+  const head = pivot(upper, 0, h * 0.64, d * 0.22);
+  rbox(w * 0.44, h * 0.44, d * 0.64, M.gunmetal, 0, 0, 0, head, w * 0.05);
+  for (let i = 0; i < 6; i++) rbox(w * 0.38, h * 0.032, d * 0.09, M.darkMetal, 0, h * 0.15 - i * h * 0.055, d * 0.34, head);
+  box(w * 0.32, h * 0.025, 0.012, M.redGlow, 0, h * 0.22, d * 0.38, head);
+  rbox(w * 0.48, h * 0.09, d * 0.68, M.darkMetal, 0, h * 0.24, 0, head);
+  for (const s of [-1, 1]) {
+    rbox(w * 0.09, h * 0.32, d * 0.52, M.darkMetal, s * w * 0.25, 0, -d * 0.02, head);
+    box(0.015, h * 0.15, 0.015, M.redGlow, s * w * 0.28, h * 0.05, d * 0.3, head);
+  }
+  scarPlate(head, w * 0.15, h * 0.12, d * 0.05, w * 0.15, -h * 0.1, d * 0.32);
+  // back pack: layered vents + exhausts + coolant
+  rbox(w * 0.72, h * 0.72, d * 0.42, M.darkMetal, 0, h * 0.05, -d * 0.64, upper, w * 0.05);
+  rbox(w * 0.55, h * 0.5, d * 0.2, M.scarred, 0, h * 0.05, -d * 0.78, upper);
+  for (const s of [-1, 1]) {
+    const ex = cyl(w * 0.075, w * 0.095, h * 0.48, M.darkMetal, s * w * 0.2, h * 0.38, -d * 0.85, upper, 14);
+    ex.rotation.x = -0.28;
+    cyl(w * 0.055, w * 0.055, 0.025, M.vent, s * w * 0.2, h * 0.62, -d * 0.92, upper, 12);
+    cyl(w * 0.04, w * 0.04, h * 0.2, M.hydra, s * w * 0.35, h * 0.15, -d * 0.7, upper, 8);
+  }
+  rbox(w * 0.52, h * 0.32, 0.035, M.vent, 0, -h * 0.1, -d * 0.86, upper);
+  for (let i = 0; i < 3; i++) box(w * 0.4, h * 0.02, 0.012, M.redGlow, 0, -h * 0.2 + i * h * 0.1, -d * 0.88, upper);
+  antennaCluster(upper, -w * 0.34, h * 0.58, -d * 0.38, 5, h * 0.95);
+  antennaCluster(upper, w * 0.34, h * 0.58, -d * 0.38, 5, h * 0.95);
+  antennaCluster(head, 0, h * 0.28, -d * 0.12, 4, h * 0.65);
+  for (const s of [-1, 1]) {
+    cable(upper, [[s * w * 0.32, h * 0.22, -d * 0.72], [s * w * 0.58, h * 0.48, -d * 0.55], [s * w * 0.62, h * 0.32, -d * 0.08]], w * 0.032);
+    cable(upper, [[s * w * 0.15, -h * 0.2, -d * 0.7], [s * w * 0.4, h * 0.1, -d * 0.5], [s * w * 0.5, h * 0.2, d * 0.1]], w * 0.022);
+  }
+  return newEye(upper, w * 0.075, 0, -h * 0.42, d * 0.58);
 }
 
 function shoulder(arm: Group, side: number, s: number): void {
-  const j = sphere(0.2 * s, M.darkMetal, 0, 0, 0, arm, 14);
-  void j;
-  const paul = rbox(0.42 * s, 0.34 * s, 0.5 * s, M.gunmetal, side * 0.1 * s, 0.12 * s, 0, arm);
-  paul.rotation.z = -side * 0.25;
-  rbox(0.44 * s, 0.06 * s, 0.52 * s, M.darkMetal, side * 0.1 * s, 0.3 * s, 0, arm).rotation.z = -side * 0.25;
-  // hazard stripe + status LEDs on pauldrons
-  rbox(0.12 * s, 0.08 * s, 0.48 * s, M.hazard, side * 0.1 * s, 0.28 * s, 0.02 * s, arm).rotation.z = -side * 0.25;
-  rbox(0.08 * s, 0.2 * s, 0.3 * s, M.redGlow, side * 0.3 * s, 0.1 * s, 0.1 * s, arm).scale.set(0.2, 0.2, 1);
-  for (let i = 0; i < 3; i++) box(0.03 * s, 0.03 * s, 0.02 * s, i === 1 ? M.orangeGlow : M.redGlow, side * 0.28 * s, 0.18 * s - i * 0.05 * s, 0.22 * s, arm);
+  sphere(0.22 * s, M.darkMetal, 0, 0, 0, arm, 16);
+  // layered pauldron
+  const paul = rbox(0.46 * s, 0.38 * s, 0.55 * s, M.gunmetal, side * 0.12 * s, 0.14 * s, 0, arm, 0.06 * s);
+  paul.rotation.z = -side * 0.28;
+  rbox(0.48 * s, 0.08 * s, 0.58 * s, M.darkMetal, side * 0.12 * s, 0.34 * s, 0, arm, 0.02 * s).rotation.z = -side * 0.28;
+  rbox(0.42 * s, 0.12 * s, 0.5 * s, M.scarred, side * 0.12 * s, 0.05 * s, 0.08 * s, arm).rotation.z = -side * 0.28;
+  // hazard stripe + bolted ridge
+  rbox(0.14 * s, 0.09 * s, 0.52 * s, M.hazard, side * 0.12 * s, 0.3 * s, 0.02 * s, arm).rotation.z = -side * 0.28;
+  for (let i = 0; i < 3; i++) cyl(0.025 * s, 0.025 * s, 0.04 * s, M.chrome, side * 0.2 * s, 0.36 * s, (-0.15 + i * 0.15) * s, arm, 6);
+  // status LED stack
+  for (let i = 0; i < 4; i++) box(0.028 * s, 0.028 * s, 0.018 * s, i === 1 ? M.orangeGlow : i === 3 ? M.greenGlow : M.redGlow, side * 0.32 * s, 0.2 * s - i * 0.055 * s, 0.25 * s, arm);
+  // hydraulic feed into shoulder
+  piston(arm, new Vector3(side * 0.05 * s, 0.05 * s, -0.2 * s), new Vector3(side * 0.15 * s, -0.15 * s, -0.05 * s), 0.025 * s);
+  cable(arm, [[0, 0, -0.15 * s], [side * 0.2 * s, 0.1 * s, -0.1 * s], [side * 0.25 * s, 0.2 * s, 0.1 * s]], 0.018 * s);
 }
 
 /** Font size (px, on a 256-wide plate texture) that fits a unit number like "V1.5" or "V1.20". */
@@ -448,215 +556,235 @@ function botPlate(parent: Object3D, txt: string, size: number, x: number, y: num
   const p = new Mesh(cached(`bplt${r3(size)}`, () => new PlaneGeometry(w, size)), mat);
   p.position.set(x, y, z);
   parent.add(p);
-  rbox(w + size * 0.14, size * 1.14, 0.03, M.darkMetal, x, y, z - 0.018, parent);
+  rbox(w + size * 0.14, size * 1.14, 0.035, M.darkMetal, x, y, z - 0.02, parent);
+  // rivets on plate frame
+  for (const sx of [-1, 1]) for (const sy of [-1, 1]) cyl(size * 0.06, size * 0.06, 0.02, M.chrome, x + sx * w * 0.42, y + sy * size * 0.4, z - 0.005, parent, 5);
 }
 
 /**
- * Scout Drone: a lean recon walker from the same armoured mech family as the Ripper.
- * Bird-like reverse-jointed legs, pale armour over a dark frame, a camera-pod sensor head
- * carrying the eye, twin wrist blasters, and a comms mast + radar dish for raising the alarm.
+ * Scout Drone: lean recon walker — reverse-jointed legs, pale armour, camera-pod sensor head,
+ * twin wrist blasters, comms mast + radar dish.
  */
 function drone(): RobotRig {
   const root = new Group();
   const body = pivot(root, 0, 0, 0);
   const legs = [mechLeg(body, -1, 0.19, 0.42, 0.46, 0.145, true), mechLeg(body, 1, 0.19, 0.42, 0.46, 0.145, true)];
-  // the angled legs reach less far than their length, so drop the hips onto the feet
   for (const l of legs) l.hip.position.y -= 0.1;
-  // pelvis, waist and hip armour
-  rbox(0.46, 0.17, 0.32, M.darkMetal, 0, 0.82, 0, body, 0.03);
+  // pelvis / waist
+  rbox(0.48, 0.18, 0.34, M.darkMetal, 0, 0.82, 0, body, 0.035);
+  weldSeam(body, 0.35, 0, 0.9, 0.16);
   for (const s of [-1, 1]) {
-    const hp = rbox(0.12, 0.24, 0.3, M.paleMetal, s * 0.29, 0.8, 0.02, body, 0.03);
+    const hp = rbox(0.13, 0.26, 0.32, M.paleMetal, s * 0.3, 0.8, 0.02, body, 0.03);
     hp.rotation.z = s * 0.15;
+    rbox(0.05, 0.18, 0.28, M.hazard, s * 0.35, 0.8, 0.02, body);
   }
-  cyl(0.09, 0.1, 0.2, M.chrome, 0, 0.97, 0, body, 12);
-  for (let i = 0; i < 2; i++) rbox(0.36 - i * 0.04, 0.06, 0.26, M.darkMetal, 0, 0.94 + i * 0.07, 0.01, body, 0.015);
-  // forward-leaning chest: pale armour plates over a dark frame
-  const chest = rbox(0.6, 0.44, 0.42, M.gunmetal, 0, 1.22, 0.02, body, 0.06);
+  cyl(0.095, 0.11, 0.22, M.hydra, 0, 0.97, 0, body, 14);
+  for (let i = 0; i < 3; i++) rbox(0.38 - i * 0.04, 0.055, 0.28, M.darkMetal, 0, 0.93 + i * 0.065, 0.01, body, 0.015);
+  // forward-leaning chest
+  const chest = rbox(0.62, 0.46, 0.44, M.gunmetal, 0, 1.22, 0.02, body, 0.06);
   chest.rotation.x = 0.12;
   for (const s of [-1, 1]) {
-    const p = rbox(0.3, 0.38, 0.07, M.paleMetal, s * 0.15, 1.23, 0.23, body, 0.03);
+    const p = rbox(0.32, 0.4, 0.08, M.paleMetal, s * 0.16, 1.23, 0.25, body, 0.03);
     p.rotation.y = -s * 0.3;
     p.rotation.x = 0.12;
-    rbox(0.06, 0.32, 0.06, M.darkMetal, s * 0.29, 1.2, 0.19, body, 0.01);
-    box(0.012, 0.2, 0.012, M.redGlow, s * 0.255, 1.2, 0.23, body);
+    rbox(0.065, 0.34, 0.07, M.darkMetal, s * 0.3, 1.2, 0.2, body, 0.01);
+    box(0.012, 0.22, 0.012, M.redGlow, s * 0.26, 1.2, 0.25, body);
+    scarPlate(body, 0.1, 0.12, 0.03, s * 0.2, 1.35, 0.28, -s * 0.2);
   }
-  botPlate(body, "V1.1", 0.13, 0, 1.13, 0.27);
-  // scout hazard band across the chest
-  rbox(0.55, 0.05, 0.06, M.hazard, 0, 1.35, 0.26, body, 0.01);
-  rbox(0.7, 0.09, 0.4, M.darkMetal, 0, 1.46, -0.02, body, 0.03);
+  botPlate(body, "V1.1", 0.13, 0, 1.13, 0.29);
+  rbox(0.58, 0.055, 0.07, M.hazard, 0, 1.36, 0.28, body, 0.01);
+  statusLeds(body, -0.1, 1.05, 0.3, 4, 0.065, [M.redGlow, M.orangeGlow, M.cyanGlow, M.redGlow]);
+  rbox(0.72, 0.1, 0.42, M.darkMetal, 0, 1.47, -0.02, body, 0.03);
   // back: comms pack, radar dish, tall antenna mast
-  rbox(0.4, 0.36, 0.2, M.darkMetal, 0, 1.24, -0.29, body, 0.04);
-  rbox(0.28, 0.2, 0.02, M.vent, 0, 1.24, -0.395, body);
-  for (const s of [-1, 1]) cyl(0.035, 0.045, 0.2, M.darkMetal, s * 0.12, 1.43, -0.3, body, 10);
-  cyl(0.012, 0.018, 0.62, M.darkMetal, 0.1, 1.72, -0.3, body, 6);
-  sphere(0.025, M.redGlow, 0.1, 2.04, -0.3, body, 8);
-  for (let i = 0; i < 3; i++) box(0.12 - i * 0.03, 0.012, 0.012, M.darkMetal, 0.1, 1.82 + i * 0.07, -0.3, body);
-  const dish = new Mesh(cached("scoutDish", () => new SphereGeometry(0.11, 14, 6, 0, Math.PI * 2, 0, 1.1)), M.paleMetal);
-  dish.position.set(-0.13, 1.56, -0.34);
+  rbox(0.42, 0.38, 0.22, M.darkMetal, 0, 1.24, -0.3, body, 0.04);
+  rbox(0.3, 0.22, 0.025, M.vent, 0, 1.24, -0.415, body);
+  for (let i = 0; i < 3; i++) box(0.22, 0.015, 0.01, M.redGlow, 0, 1.16 + i * 0.08, -0.43, body);
+  for (const s of [-1, 1]) {
+    cyl(0.038, 0.048, 0.22, M.darkMetal, s * 0.13, 1.45, -0.32, body, 10);
+    piston(body, new Vector3(s * 0.2, 1.1, -0.2), new Vector3(s * 0.28, 1.35, -0.05), 0.018);
+  }
+  cyl(0.012, 0.018, 0.65, M.darkMetal, 0.1, 1.74, -0.32, body, 6);
+  sphere(0.028, M.cyanGlow, 0.1, 2.08, -0.32, body, 8);
+  for (let i = 0; i < 4; i++) box(0.13 - i * 0.025, 0.01, 0.01, M.darkMetal, 0.1, 1.84 + i * 0.06, -0.32, body);
+  const dish = new Mesh(cached("scoutDish", () => new SphereGeometry(0.12, 16, 7, 0, Math.PI * 2, 0, 1.1)), M.paleMetal);
+  dish.position.set(-0.14, 1.58, -0.36);
   dish.rotation.set(-0.9, 0, 0.3);
   body.add(dish);
-  cyl(0.012, 0.012, 0.1, M.darkMetal, -0.13, 1.5, -0.33, body, 6);
-  antennaCluster(body, -0.02, 1.5, -0.24, 3, 0.2, -0.3);
-  // neck and camera-pod sensor head
-  cyl(0.05, 0.06, 0.12, M.chrome, 0, 1.54, 0.02, body, 8);
-  rbox(0.36, 0.24, 0.38, M.gunmetal, 0, 1.66, 0.04, body, 0.08);
+  cyl(0.012, 0.012, 0.11, M.darkMetal, -0.14, 1.52, -0.35, body, 6);
+  antennaCluster(body, -0.02, 1.52, -0.26, 4, 0.22, -0.3);
+  // neck + camera-pod head
+  cyl(0.055, 0.065, 0.14, M.hydra, 0, 1.55, 0.02, body, 10);
+  rbox(0.38, 0.26, 0.4, M.gunmetal, 0, 1.67, 0.04, body, 0.08);
   for (const s of [-1, 1]) {
-    const fin = rbox(0.045, 0.2, 0.34, M.paleMetal, s * 0.2, 1.67, 0.02, body, 0.015);
+    const fin = rbox(0.05, 0.22, 0.36, M.paleMetal, s * 0.21, 1.68, 0.02, body, 0.015);
     fin.rotation.z = -s * 0.12;
-    sphere(0.02, M.redGlow, s * 0.12, 1.73, 0.235, body, 6);
+    sphere(0.022, M.redGlow, s * 0.13, 1.74, 0.25, body, 6);
   }
-  rbox(0.32, 0.05, 0.34, M.darkMetal, 0, 1.79, 0.03, body, 0.015);
-  for (let i = 0; i < 3; i++) rbox(0.24, 0.014, 0.03, M.darkMetal, 0, 1.6 - i * 0.035, 0.23, body);
-  const [eye, eyeMat] = newEye(body, 0.058, 0, 1.68, 0.245);
-  // light arms with twin wrist blasters (forearms angle down at rest and come level in combat)
+  rbox(0.34, 0.055, 0.36, M.darkMetal, 0, 1.81, 0.03, body, 0.015);
+  for (let i = 0; i < 4; i++) rbox(0.26, 0.012, 0.035, M.darkMetal, 0, 1.62 - i * 0.032, 0.25, body);
+  const [eye, eyeMat] = newEye(body, 0.058, 0, 1.68, 0.26);
+  // light arms with twin wrist blasters
   const armL = pivot(body, -0.4, 1.38, 0);
   const armR = pivot(body, 0.4, 1.38, 0);
   const muzzles: Object3D[] = [];
   for (const [arm, s] of [[armL, -1], [armR, 1]] as const) {
     shoulder(arm, s, 0.64);
-    rbox(0.12, 0.3, 0.13, M.darkMetal, s * 0.02, -0.17, 0, arm, 0.02);
-    rbox(0.07, 0.2, 0.14, M.paleMetal, s * 0.08, -0.17, 0, arm, 0.015);
-    const elbow = pivot(arm, s * 0.02, -0.32, 0);
+    rbox(0.13, 0.32, 0.14, M.darkMetal, s * 0.02, -0.18, 0, arm, 0.02);
+    rbox(0.075, 0.22, 0.15, M.paleMetal, s * 0.085, -0.18, 0, arm, 0.015);
+    weldSeam(arm, 0.22, s * 0.09, -0.18, 0.08, "y");
+    piston(arm, new Vector3(s * 0.06, -0.02, -0.08), new Vector3(s * 0.05, -0.28, -0.05), 0.015);
+    const elbow = pivot(arm, s * 0.02, -0.34, 0);
     elbow.rotation.x = 0.6;
-    sphere(0.07, M.gunmetal, 0, 0, 0, elbow, 10);
-    rbox(0.16, 0.15, 0.38, M.gunmetal, 0, 0, 0.16, elbow, 0.03);
-    rbox(0.17, 0.05, 0.28, M.paleMetal, 0, 0.09, 0.15, elbow, 0.012);
-    rbox(0.1, 0.06, 0.12, M.vent, 0, -0.08, 0.12, elbow, 0.01);
-    for (const bx of [-0.03, 0.03]) {
-      const b = cyl(0.026, 0.03, 0.22, M.darkMetal, bx, -0.01, 0.43, elbow, 8);
+    sphere(0.075, M.gunmetal, 0, 0, 0, elbow, 12);
+    rbox(0.17, 0.16, 0.4, M.gunmetal, 0, 0, 0.17, elbow, 0.03);
+    rbox(0.18, 0.055, 0.3, M.paleMetal, 0, 0.1, 0.16, elbow, 0.012);
+    rbox(0.11, 0.065, 0.13, M.vent, 0, -0.09, 0.13, elbow, 0.01);
+    statusLeds(elbow, -0.04, 0.12, 0.35, 2, 0.08, [M.redGlow, M.cyanGlow]);
+    for (const bx of [-0.035, 0.035]) {
+      const b = cyl(0.028, 0.032, 0.24, M.darkMetal, bx, -0.01, 0.45, elbow, 8);
       b.rotation.x = Math.PI / 2;
-      const tip = cyl(0.018, 0.018, 0.01, M.redGlow, bx, -0.01, 0.545, elbow, 8);
+      const tip = cyl(0.02, 0.02, 0.012, M.redGlow, bx, -0.01, 0.575, elbow, 8);
       tip.rotation.x = Math.PI / 2;
     }
     const muzzle = new Object3D();
-    muzzle.position.set(0, -0.01, 0.56);
+    muzzle.position.set(0, -0.01, 0.58);
     elbow.add(muzzle);
     muzzles.push(muzzle);
-    cable(body, [[s * 0.14, 1.3, -0.36], [s * 0.44, 1.2, -0.14], [s * 0.42, 1.02, 0.06]], 0.014);
+    cable(body, [[s * 0.14, 1.3, -0.38], [s * 0.46, 1.2, -0.15], [s * 0.44, 1.0, 0.06]], 0.014);
   }
   return {
     root, body, hipL: legs[0].hip, hipR: legs[1].hip, kneeL: legs[0].knee, kneeR: legs[1].knee, reverseKnee: true, armL, armR, aim: -0.6, eye, eyeMat, muzzles,
-    spinners: [], height: 1.95, eyeHeight: 1.25, radius: 0.37, scrapMats: [M.paleMetal, M.darkMetal, M.gunmetal],
+    spinners: [], height: 1.95, eyeHeight: 1.25, radius: 0.37, scrapMats: [M.paleMetal, M.darkMetal, M.gunmetal, M.scarred],
   };
 }
 
 /**
- * Blade Sentinel: an armoured guardian that hovers on a whirling ring of scythe blades.
- * Heavy chest with glowing ribs, a crested knight's helm, big shoulder guards and two long
- * sword-blades held forward that sweep sideways when it slashes.
+ * Blade Sentinel: armoured guardian hovering on a whirling ring of scythe blades.
+ * Heavy chest, crested helm, sword-arms that sweep when it slashes.
  */
 function sentinel(): RobotRig {
   const root = new Group();
   const body = pivot(root, 0, 0.12, 0);
-  // hover core: squat armoured dome with a glowing underside
-  lathe("sentCore", [[0, 0.26], [0.3, 0.28], [0.4, 0.42], [0.38, 0.6], [0.24, 0.72], [0, 0.74]], M.darkMetal, body, 24);
-  const underGlow = torus(0.26, 0.035, M.redGlow, body);
+  // hover core
+  lathe("sentCore", [[0, 0.26], [0.3, 0.28], [0.42, 0.42], [0.4, 0.6], [0.26, 0.74], [0, 0.76]], M.darkMetal, body, 26);
+  const underGlow = torus(0.28, 0.04, M.redGlow, body);
   underGlow.rotation.x = Math.PI / 2;
   underGlow.position.y = 0.27;
-  cyl(0.16, 0.2, 0.06, M.redGlow, 0, 0.25, 0, body, 16);
-  // outer ring: scythe blades (spins one way)
+  cyl(0.17, 0.22, 0.07, M.redGlow, 0, 0.25, 0, body, 18);
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2;
+    box(0.04, 0.02, 0.12, M.hazard, Math.sin(a) * 0.32, 0.32, Math.cos(a) * 0.32, body).rotation.y = a;
+  }
+  // outer scythe ring
   const hipL = pivot(body, 0, 0.5, 0);
-  const rim = torus(0.6, 0.035, M.gunmetal, hipL);
+  const rim = torus(0.62, 0.04, M.gunmetal, hipL);
   rim.rotation.x = Math.PI / 2;
   for (let i = 0; i < 10; i++) {
     const a = (i / 10) * Math.PI * 2;
     const g = new Group();
     g.rotation.y = a;
     hipL.add(g);
-    rbox(0.32, 0.05, 0.06, M.darkMetal, 0.45, 0, 0, g, 0.01);
-    const bl = rbox(0.04, 0.09, 0.46, M.blade, 0.62, -0.08, 0.1, g, 0.01);
+    rbox(0.34, 0.055, 0.07, M.darkMetal, 0.46, 0, 0, g, 0.01);
+    weldSeam(g, 0.25, 0.5, 0.03, 0);
+    const bl = rbox(0.045, 0.1, 0.5, M.blade, 0.64, -0.09, 0.12, g, 0.01);
     bl.rotation.set(0.35, 0.5, 0);
-    const spike = new Mesh(cached("spike", () => new ConeGeometry(0.05, 0.36, 4)), M.blade);
-    spike.position.set(0.7, -0.12, 0.3);
+    box(0.015, 0.02, 0.4, M.redGlow, 0.64, -0.14, 0.12, g).rotation.set(0.35, 0.5, 0);
+    const spike = new Mesh(cached("spike", () => new ConeGeometry(0.055, 0.4, 4)), M.blade);
+    spike.position.set(0.72, -0.14, 0.32);
     spike.rotation.set(Math.PI / 2, 0, 0);
     g.add(spike);
   }
-  // inner ring: turbine vanes with glowing slits (spins the other way)
+  // inner turbine
   const hipR = pivot(body, 0, 0.4, 0);
-  for (let i = 0; i < 6; i++) {
+  for (let i = 0; i < 8; i++) {
     const g = new Group();
-    g.rotation.y = (i / 6) * Math.PI * 2;
+    g.rotation.y = (i / 8) * Math.PI * 2;
     hipR.add(g);
-    const v = rbox(0.06, 0.2, 0.2, M.gunmetal, 0.4, 0, 0, g, 0.02);
+    const v = rbox(0.065, 0.22, 0.22, M.gunmetal, 0.42, 0, 0, g, 0.02);
     v.rotation.x = 0.5;
-    box(0.065, 0.12, 0.02, M.redGlow, 0.4, 0, 0.08, g).rotation.x = 0.5;
+    box(0.07, 0.14, 0.025, M.redGlow, 0.42, 0, 0.09, g).rotation.x = 0.5;
   }
-  // fixed shroud over the rings
-  lathe("sentShroud", [[0.2, 0.76], [0.5, 0.66], [0.56, 0.7], [0.36, 0.86], [0.14, 0.9]], M.gunmetal, body, 24);
-  // gyro column and segmented abdomen
-  cyl(0.16, 0.2, 0.3, M.chrome, 0, 0.98, 0, body, 14);
-  for (let i = 0; i < 3; i++) rbox(0.56 - i * 0.05, 0.08, 0.4, M.darkMetal, 0, 0.9 + i * 0.1, 0.02, body, 0.025);
-  for (const s of [-1, 1]) piston(body, new Vector3(s * 0.3, 0.78, 0.1), new Vector3(s * 0.28, 1.14, 0.08), 0.025);
-  // armoured skirt plates hanging from the shroud
+  lathe("sentShroud", [[0.2, 0.76], [0.52, 0.66], [0.58, 0.72], [0.38, 0.88], [0.14, 0.92]], M.gunmetal, body, 26);
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2;
+    weldSeam(body, 0.2, Math.sin(a) * 0.45, 0.8, Math.cos(a) * 0.3);
+  }
+  cyl(0.17, 0.22, 0.32, M.hydra, 0, 0.98, 0, body, 16);
+  for (let i = 0; i < 4; i++) rbox(0.58 - i * 0.05, 0.07, 0.42, M.darkMetal, 0, 0.88 + i * 0.09, 0.02, body, 0.025);
+  for (const s of [-1, 1]) piston(body, new Vector3(s * 0.32, 0.76, 0.1), new Vector3(s * 0.3, 1.16, 0.08), 0.028);
   for (let i = 0; i < 8; i++) {
     const a = (i / 8) * Math.PI * 2 + Math.PI / 8;
-    const sk = rbox(0.24, 0.16, 0.05, M.gunmetal, Math.sin(a) * 0.5, 0.66, Math.cos(a) * 0.5, body, 0.015);
+    const sk = rbox(0.26, 0.18, 0.055, M.gunmetal, Math.sin(a) * 0.52, 0.66, Math.cos(a) * 0.52, body, 0.015);
     sk.rotation.set(-0.45, a, 0, "YXZ");
   }
-  // armoured chest with glowing ribs
-  rbox(0.84, 0.58, 0.52, M.gunmetal, 0, 1.37, 0, body, 0.07);
+  // chest
+  rbox(0.88, 0.6, 0.54, M.gunmetal, 0, 1.38, 0, body, 0.07);
+  weldSeam(body, 0.7, 0, 1.6, 0.28);
   for (const s of [-1, 1]) {
-    const p = rbox(0.38, 0.5, 0.08, M.gunmetal, s * 0.19, 1.36, 0.27, body, 0.03);
+    const p = rbox(0.4, 0.52, 0.09, M.gunmetal, s * 0.2, 1.37, 0.28, body, 0.03);
     p.rotation.y = -s * 0.25;
-    rbox(0.1, 0.46, 0.08, M.darkMetal, s * 0.38, 1.34, 0.21, body, 0.02);
+    rbox(0.11, 0.48, 0.09, M.darkMetal, s * 0.4, 1.35, 0.22, body, 0.02);
+    rbox(0.08, 0.4, 0.04, M.hazard, s * 0.32, 1.35, 0.32, body).rotation.y = -s * 0.25;
+    scarPlate(body, 0.12, 0.14, 0.04, s * 0.25, 1.5, 0.32, -s * 0.2);
   }
-  for (const x of [-0.12, 0, 0.12]) rbox(0.06, 0.34, 0.05, M.darkMetal, x, 1.44, 0.32, body, 0.015);
-  for (const x of [-0.06, 0.06]) box(0.015, 0.28, 0.015, M.redGlow, x, 1.44, 0.34, body);
-  // mounted over the chest ribs (lower down, the eye's armoured brow would hide it)
-  botPlate(body, "V1.5", 0.14, 0, 1.47, 0.372);
-  rbox(0.9, 0.12, 0.54, M.darkMetal, 0, 1.66, -0.02, body, 0.04);
-  const [eye, eyeMat] = newEye(body, 0.07, 0, 1.13, 0.3);
-  // back: power core with glowing vents and exhaust stacks
-  rbox(0.5, 0.46, 0.22, M.darkMetal, 0, 1.36, -0.33, body, 0.04);
-  for (let i = 0; i < 3; i++) box(0.34, 0.03, 0.02, M.redGlow, 0, 1.24 + i * 0.1, -0.445, body);
+  for (const x of [-0.14, 0, 0.14]) rbox(0.065, 0.36, 0.055, M.darkMetal, x, 1.46, 0.34, body, 0.015);
+  for (const x of [-0.07, 0.07]) box(0.015, 0.3, 0.015, M.redGlow, x, 1.46, 0.36, body);
+  botPlate(body, "V1.5", 0.14, 0, 1.48, 0.39);
+  statusLeds(body, -0.12, 1.22, 0.38, 4, 0.08);
+  rbox(0.94, 0.13, 0.56, M.darkMetal, 0, 1.68, -0.02, body, 0.04);
+  const [eye, eyeMat] = newEye(body, 0.07, 0, 1.13, 0.32);
+  // back power core
+  rbox(0.52, 0.48, 0.24, M.darkMetal, 0, 1.37, -0.35, body, 0.04);
+  for (let i = 0; i < 4; i++) box(0.36, 0.03, 0.02, M.redGlow, 0, 1.22 + i * 0.09, -0.47, body);
   for (const s of [-1, 1]) {
-    const ex = cyl(0.05, 0.065, 0.36, M.darkMetal, s * 0.16, 1.7, -0.36, body, 10);
-    ex.rotation.x = -0.2;
+    const ex = cyl(0.055, 0.07, 0.4, M.darkMetal, s * 0.17, 1.72, -0.38, body, 12);
+    ex.rotation.x = -0.22;
   }
-  antennaCluster(body, 0.28, 1.72, -0.3, 3, 0.3, -0.25);
-  // crested knight's helm with a T-visor
-  cyl(0.06, 0.07, 0.1, M.chrome, 0, 1.76, 0.02, body, 10);
-  rbox(0.3, 0.3, 0.32, M.gunmetal, 0, 1.92, 0.03, body, 0.07);
+  antennaCluster(body, 0.3, 1.74, -0.32, 4, 0.35, -0.25);
+  // crested helm
+  cyl(0.065, 0.075, 0.12, M.hydra, 0, 1.78, 0.02, body, 12);
+  rbox(0.32, 0.32, 0.34, M.gunmetal, 0, 1.94, 0.03, body, 0.07);
   for (const s of [-1, 1]) {
-    const ch = rbox(0.06, 0.22, 0.24, M.darkMetal, s * 0.16, 1.88, 0.05, body, 0.02);
+    const ch = rbox(0.065, 0.24, 0.26, M.darkMetal, s * 0.17, 1.9, 0.05, body, 0.02);
     ch.rotation.y = s * 0.2;
   }
-  box(0.2, 0.03, 0.02, M.redGlow, 0, 1.95, 0.195, body);
-  box(0.03, 0.12, 0.02, M.redGlow, 0, 1.88, 0.195, body);
-  const crest = rbox(0.03, 0.2, 0.42, M.blade, 0, 2.1, -0.02, body, 0.01);
+  box(0.22, 0.035, 0.02, M.redGlow, 0, 1.97, 0.21, body);
+  box(0.035, 0.14, 0.02, M.redGlow, 0, 1.9, 0.21, body);
+  const crest = rbox(0.035, 0.22, 0.46, M.blade, 0, 2.12, -0.02, body, 0.01);
   crest.rotation.x = -0.15;
-  // heavy arms ending in long sword-blades held forward
+  box(0.015, 0.18, 0.4, M.redGlow, 0, 2.12, -0.02, body).rotation.x = -0.15;
+  // sword arms
   const armL = pivot(body, -0.5, 1.52, 0);
   const armR = pivot(body, 0.5, 1.52, 0);
   for (const [arm, s] of [[armL, -1], [armR, 1]] as const) {
     shoulder(arm, s, 0.9);
-    rbox(0.16, 0.34, 0.16, M.darkMetal, s * 0.04, -0.22, 0, arm, 0.03);
-    piston(arm, new Vector3(s * 0.08, -0.05, -0.08), new Vector3(s * 0.08, -0.36, -0.06), 0.02);
-    const fore = pivot(arm, s * 0.04, -0.4, 0);
+    rbox(0.17, 0.36, 0.17, M.darkMetal, s * 0.04, -0.24, 0, arm, 0.03);
+    weldSeam(arm, 0.28, s * 0.12, -0.24, 0.05, "y");
+    piston(arm, new Vector3(s * 0.09, -0.05, -0.09), new Vector3(s * 0.09, -0.38, -0.06), 0.022);
+    const fore = pivot(arm, s * 0.04, -0.42, 0);
     fore.rotation.y = s * -0.18;
-    sphere(0.09, M.darkMetal, 0, 0, 0, fore, 12);
-    rbox(0.18, 0.18, 0.42, M.gunmetal, 0, -0.02, 0.18, fore, 0.04);
-    rbox(0.2, 0.06, 0.34, M.darkMetal, 0, 0.1, 0.18, fore, 0.02);
-    box(0.012, 0.012, 0.3, M.redGlow, s * 0.095, 0, 0.18, fore);
-    rbox(0.1, 0.22, 0.12, M.darkMetal, 0, -0.02, 0.42, fore, 0.02);
-    // the sword: broad blade, a glowing edge, serrations and a tapered point
+    sphere(0.095, M.darkMetal, 0, 0, 0, fore, 14);
+    rbox(0.2, 0.2, 0.44, M.gunmetal, 0, -0.02, 0.19, fore, 0.04);
+    rbox(0.22, 0.065, 0.36, M.darkMetal, 0, 0.11, 0.19, fore, 0.02);
+    box(0.014, 0.014, 0.32, M.redGlow, s * 0.105, 0, 0.19, fore);
+    rbox(0.11, 0.24, 0.13, M.darkMetal, 0, -0.02, 0.44, fore, 0.02);
     const sword = new Group();
-    sword.position.set(0, -0.02, 0.46);
+    sword.position.set(0, -0.02, 0.48);
     sword.rotation.x = 0.12;
     fore.add(sword);
-    rbox(0.035, 0.15, 0.9, M.blade, 0, 0, 0.45, sword, 0.01);
-    box(0.04, 0.02, 0.86, M.redGlow, 0, -0.078, 0.45, sword);
-    for (let i = 0; i < 6; i++) {
-      const t = rbox(0.03, 0.05, 0.05, M.blade, 0, 0.09, 0.12 + i * 0.13, sword, 0.005);
+    rbox(0.04, 0.16, 0.95, M.blade, 0, 0, 0.48, sword, 0.01);
+    box(0.045, 0.025, 0.9, M.redGlow, 0, -0.085, 0.48, sword);
+    for (let i = 0; i < 7; i++) {
+      const t = rbox(0.035, 0.055, 0.055, M.blade, 0, 0.1, 0.1 + i * 0.12, sword, 0.005);
       t.rotation.x = 0.7;
     }
-    const tip = new Mesh(cached("swordTip", () => new ConeGeometry(0.085, 0.3, 4)), M.blade);
+    const tip = new Mesh(cached("swordTip", () => new ConeGeometry(0.09, 0.32, 4)), M.blade);
     tip.scale.set(0.3, 1, 1);
     tip.rotation.x = Math.PI / 2;
-    tip.position.set(0, 0, 1.04);
+    tip.position.set(0, 0, 1.1);
     sword.add(tip);
   }
-  return { root, body, hipL, hipR, armL, armR, aim: 0, eye, eyeMat, muzzles: [eye], spinners: [hipL, hipR], height: 2.3, eyeHeight: 1.3, radius: 0.55, scrapMats: [M.gunmetal, M.darkMetal, M.blade] };
+  return { root, body, hipL, hipR, armL, armR, aim: 0, eye, eyeMat, muzzles: [eye], spinners: [hipL, hipR], height: 2.3, eyeHeight: 1.3, radius: 0.55, scrapMats: [M.gunmetal, M.darkMetal, M.blade, M.scarred] };
 }
 
 function ripper(): RobotRig {
@@ -670,28 +798,34 @@ function ripper(): RobotRig {
   const armR = pivot(body, 0.58, 1.86, 0);
   for (const [arm, s] of [[armL, -1], [armR, 1]] as const) {
     shoulder(arm, s, 1);
-    rbox(0.2, 0.46, 0.22, M.darkMetal, s * 0.1, -0.32, 0, arm);
-    rbox(0.24, 0.3, 0.12, M.gunmetal, s * 0.12, -0.3, 0.12, arm);
-    piston(arm, new Vector3(s * 0.2, -0.05, -0.1), new Vector3(s * 0.18, -0.55, -0.08), 0.03);
-    const elbow = pivot(arm, s * 0.1, -0.6, 0.02);
-    cyl(0.1, 0.1, 0.24, M.darkMetal, 0, 0, 0, elbow, 12).rotation.z = Math.PI / 2;
-    rbox(0.24, 0.32, 0.26, M.gunmetal, 0, -0.2, 0, elbow);
-    cyl(0.15, 0.13, 0.18, M.darkMetal, 0, -0.42, 0, elbow, 16);
-    const drill = pivot(elbow, 0, -0.5, 0);
-    // threaded drill bit
-    const pts: [number, number][] = [[0, -1.05]];
-    for (let i = 0; i <= 14; i++) {
-      const y = -1.0 + i * 0.07;
-      const rr = 0.02 + (i / 14) * 0.12;
-      pts.push([rr * (i % 2 ? 0.8 : 1.12), y]);
+    rbox(0.22, 0.48, 0.24, M.darkMetal, s * 0.1, -0.34, 0, arm, 0.04);
+    rbox(0.26, 0.32, 0.14, M.gunmetal, s * 0.12, -0.32, 0.13, arm, 0.03);
+    rbox(0.08, 0.28, 0.2, M.hazard, s * 0.22, -0.32, 0, arm);
+    weldSeam(arm, 0.35, s * 0.2, -0.34, 0.05, "y");
+    piston(arm, new Vector3(s * 0.22, -0.05, -0.12), new Vector3(s * 0.2, -0.58, -0.1), 0.032);
+    piston(arm, new Vector3(s * 0.05, -0.08, -0.14), new Vector3(s * 0.05, -0.5, -0.12), 0.02);
+    const elbow = pivot(arm, s * 0.1, -0.62, 0.02);
+    cyl(0.11, 0.11, 0.26, M.darkMetal, 0, 0, 0, elbow, 14).rotation.z = Math.PI / 2;
+    cyl(0.06, 0.06, 0.28, M.hydra, 0, 0, 0, elbow, 10).rotation.z = Math.PI / 2;
+    rbox(0.26, 0.34, 0.28, M.gunmetal, 0, -0.22, 0, elbow, 0.04);
+    statusLeds(elbow, -0.08, -0.05, 0.15, 3, 0.08);
+    cyl(0.16, 0.14, 0.2, M.darkMetal, 0, -0.45, 0, elbow, 18);
+    const drill = pivot(elbow, 0, -0.52, 0);
+    const pts: [number, number][] = [[0, -1.1]];
+    for (let i = 0; i <= 16; i++) {
+      const yy = -1.05 + i * 0.065;
+      const rr = 0.02 + (i / 16) * 0.13;
+      pts.push([rr * (i % 2 ? 0.75 : 1.15), yy]);
     }
-    pts.push([0.13, 0], [0, 0]);
-    lathe("drill", pts, M.blade, drill, 12);
-    torus(0.14, 0.025, M.darkMetal, drill).rotation.x = Math.PI / 2;
-    cable(elbow, [[s * 0.12, -0.05, -0.1], [s * 0.18, -0.25, -0.14], [s * 0.1, -0.42, -0.1]], 0.02);
+    pts.push([0.14, 0], [0, 0]);
+    lathe("drill", pts, M.blade, drill, 14);
+    torus(0.15, 0.028, M.darkMetal, drill).rotation.x = Math.PI / 2;
+    torus(0.12, 0.015, M.redGlow, drill).position.y = -0.15;
+    (drill.children[drill.children.length - 1] as Mesh).rotation.x = Math.PI / 2;
+    cable(elbow, [[s * 0.14, -0.05, -0.12], [s * 0.2, -0.28, -0.16], [s * 0.12, -0.45, -0.1]], 0.022);
     spinners.push(drill);
   }
-  return { root, body, hipL: L.hip, hipR: R.hip, kneeL: L.knee, kneeR: R.knee, armL, armR, aim: -1.1, eye, eyeMat, muzzles: [eye], spinners, height: 2.5, eyeHeight: 1.35, radius: 0.55, scrapMats: [M.gunmetal, M.darkMetal, M.blade] };
+  return { root, body, hipL: L.hip, hipR: R.hip, kneeL: L.knee, kneeR: R.knee, armL, armR, aim: -1.1, eye, eyeMat, muzzles: [eye], spinners, height: 2.5, eyeHeight: 1.35, radius: 0.55, scrapMats: [M.gunmetal, M.darkMetal, M.blade, M.scarred] };
 }
 
 function bulwark(): RobotRig {
@@ -700,30 +834,42 @@ function bulwark(): RobotRig {
   const L = mechLeg(body, -1, 0.36, 0.46, 0.44, 0.26, false);
   const R = mechLeg(body, 1, 0.36, 0.46, 0.44, 0.26, false);
   const [eye, eyeMat] = mechTorso(body, 1.08, 0.8, 0.68, 1.62, "V1.15");
+  // extra frontal shield plates
+  for (const s of [-1, 1]) {
+    rbox(0.2, 0.55, 0.12, M.gunmetal, s * 0.55, 1.7, 0.4, body, 0.04);
+    rbox(0.08, 0.45, 0.05, M.hazard, s * 0.55, 1.7, 0.48, body);
+  }
   const muzzles: Object3D[] = [];
   const armL = pivot(body, -0.72, 1.92, 0);
   const armR = pivot(body, 0.72, 1.92, 0);
   for (const [arm, s] of [[armL, -1], [armR, 1]] as const) {
     shoulder(arm, s, 1.2);
-    rbox(0.32, 0.4, 0.34, M.darkMetal, s * 0.12, -0.3, 0, arm);
-    // hanging block cannon (points down at rest, raised to aim)
-    const can = pivot(arm, s * 0.14, -0.55, 0.02);
-    rbox(0.46, 0.9, 0.46, M.gunmetal, 0, -0.4, 0, can);
-    rbox(0.5, 0.12, 0.5, M.darkMetal, 0, -0.05, 0, can);
-    for (let i = 0; i < 4; i++) rbox(0.48, 0.03, 0.48, M.darkMetal, 0, -0.25 - i * 0.14, 0, can);
-    rbox(0.2, 0.6, 0.05, M.vent, s * 0.24, -0.45, 0, can).rotation.y = Math.PI / 2;
-    for (const bx of [-0.1, 0.1]) {
-      cyl(0.07, 0.07, 0.24, M.darkMetal, bx, -0.94, 0.02, can, 12);
-      cyl(0.045, 0.045, 0.26, M.gunBlack, bx, -0.96, 0.02, can, 10);
+    rbox(0.34, 0.42, 0.36, M.darkMetal, s * 0.12, -0.32, 0, arm, 0.05);
+    rbox(0.28, 0.3, 0.2, M.scarred, s * 0.14, -0.3, 0.15, arm);
+    weldSeam(arm, 0.3, s * 0.28, -0.32, 0, "y");
+    const can = pivot(arm, s * 0.14, -0.58, 0.02);
+    rbox(0.48, 0.95, 0.48, M.gunmetal, 0, -0.42, 0, can, 0.05);
+    rbox(0.52, 0.13, 0.52, M.darkMetal, 0, -0.05, 0, can);
+    rbox(0.5, 0.08, 0.5, M.hazard, 0, -0.12, 0, can);
+    for (let i = 0; i < 5; i++) rbox(0.5, 0.03, 0.5, M.darkMetal, 0, -0.22 - i * 0.13, 0, can);
+    weldSeam(can, 0.7, 0.25, -0.5, 0.25, "y");
+    rbox(0.22, 0.65, 0.055, M.vent, s * 0.26, -0.48, 0, can).rotation.y = Math.PI / 2;
+    for (const bx of [-0.11, 0.11]) {
+      cyl(0.075, 0.075, 0.28, M.darkMetal, bx, -0.98, 0.02, can, 14);
+      cyl(0.05, 0.05, 0.3, M.gunBlack, bx, -1.0, 0.02, can, 12);
+      cyl(0.035, 0.035, 0.04, M.redGlow, bx, -1.14, 0.02, can, 10);
     }
-    box(0.3, 0.04, 0.01, M.redGlow, 0, -0.6, 0.235, can);
-    piston(arm, new Vector3(s * 0.22, -0.05, -0.12), new Vector3(s * 0.2, -0.75, -0.16), 0.035);
+    box(0.32, 0.045, 0.012, M.redGlow, 0, -0.62, 0.25, can);
+    statusLeds(can, -0.12, -0.2, 0.25, 3, 0.12, [M.redGlow, M.orangeGlow, M.redGlow]);
+    piston(arm, new Vector3(s * 0.24, -0.05, -0.14), new Vector3(s * 0.22, -0.8, -0.18), 0.038);
+    piston(arm, new Vector3(s * 0.08, -0.1, -0.16), new Vector3(s * 0.08, -0.7, -0.14), 0.025);
+    cable(arm, [[s * 0.2, -0.1, -0.2], [s * 0.3, -0.4, -0.25], [s * 0.2, -0.7, -0.1]], 0.025);
     const muzzle = new Object3D();
-    muzzle.position.set(0, -1.1, 0.02);
+    muzzle.position.set(0, -1.15, 0.02);
     can.add(muzzle);
     muzzles.push(muzzle);
   }
-  return { root, body, hipL: L.hip, hipR: R.hip, kneeL: L.knee, kneeR: R.knee, armL, armR, aim: -1.45, eye, eyeMat, muzzles, spinners: [], height: 2.6, eyeHeight: 1.3, radius: 0.7, scrapMats: [M.gunmetal, M.darkMetal, M.vent] };
+  return { root, body, hipL: L.hip, hipR: R.hip, kneeL: L.knee, kneeR: R.knee, armL, armR, aim: -1.45, eye, eyeMat, muzzles, spinners: [], height: 2.6, eyeHeight: 1.3, radius: 0.7, scrapMats: [M.gunmetal, M.darkMetal, M.vent, M.scarred] };
 }
 
 function warlord(): RobotRig {
@@ -733,46 +879,58 @@ function warlord(): RobotRig {
   const R = mechLeg(body, 1, 0.55, 0.62, 0.62, 0.34, true);
   const [eye, eyeMat] = mechTorso(body, 1.45, 1.0, 0.95, 2.05, "V1.20");
   // warlord command crown + lateral threat plates
-  rbox(0.9, 0.12, 0.5, M.hazard, 0, 2.95, 0.35, body, 0.02);
+  rbox(0.95, 0.14, 0.55, M.hazard, 0, 2.95, 0.35, body, 0.02);
+  rbox(0.7, 0.08, 0.4, M.darkMetal, 0, 3.05, 0.3, body);
+  for (let i = 0; i < 5; i++) box(0.06, 0.12, 0.06, M.redGlow, -0.3 + i * 0.15, 3.12, 0.4, body);
   for (const s of [-1, 1]) {
-    rbox(0.2, 0.7, 0.5, M.gunmetal, s * 0.85, 2.3, 0.1, body, 0.04);
-    box(0.04, 0.5, 0.04, M.redGlow, s * 0.95, 2.3, 0.35, body);
+    rbox(0.22, 0.75, 0.55, M.gunmetal, s * 0.88, 2.3, 0.1, body, 0.05);
+    rbox(0.1, 0.6, 0.15, M.hazard, s * 0.98, 2.3, 0.35, body);
+    box(0.045, 0.55, 0.045, M.redGlow, s * 1.0, 2.3, 0.4, body);
+    scarPlate(body, 0.15, 0.25, 0.06, s * 0.9, 2.5, 0.35);
+    antennaCluster(body, s * 0.7, 2.85, -0.2, 3, 0.45);
   }
   const muzzles: Object3D[] = [];
   const spinners: Object3D[] = [];
   const armL = pivot(body, -1.0, 2.35, 0);
   const armR = pivot(body, 1.0, 2.35, 0);
   for (const [arm, s] of [[armL, -1], [armR, 1]] as const) {
-    // huge shoulder box with a sensor screen face
-    rbox(0.8, 0.66, 0.9, M.gunmetal, s * 0.3, 0.28, 0, arm);
-    rbox(0.84, 0.1, 0.94, M.darkMetal, s * 0.3, 0.62, 0, arm);
-    rbox(0.55, 0.08, 0.92, M.hazard, s * 0.3, 0.55, 0, arm);
-    rbox(0.5, 0.36, 0.04, M.vent, s * 0.3, 0.3, 0.46, arm);
-    box(0.44, 0.04, 0.01, M.redGlow, s * 0.3, 0.46, 0.48, arm);
-    for (let i = 0; i < 3; i++) rbox(0.06, 0.5, 0.9, M.darkMetal, s * (0.62 + i * 0.001), 0.28, 0, arm).position.x = s * (0.05 + i * 0.25);
-    antennaCluster(arm, s * 0.35, 0.66, -0.25, 3, 0.5);
-    sphere(0.24, M.darkMetal, 0, 0, 0, arm, 14);
-    rbox(0.42, 0.7, 0.45, M.darkMetal, s * 0.2, -0.45, 0, arm);
-    piston(arm, new Vector3(s * 0.4, -0.1, -0.15), new Vector3(s * 0.38, -0.8, -0.18), 0.04);
+    rbox(0.85, 0.7, 0.95, M.gunmetal, s * 0.32, 0.3, 0, arm, 0.08);
+    rbox(0.9, 0.12, 1.0, M.darkMetal, s * 0.32, 0.66, 0, arm);
+    rbox(0.6, 0.1, 0.96, M.hazard, s * 0.32, 0.58, 0, arm);
+    rbox(0.55, 0.4, 0.05, M.vent, s * 0.32, 0.32, 0.5, arm);
+    box(0.48, 0.045, 0.012, M.redGlow, s * 0.32, 0.5, 0.52, arm);
+    statusLeds(arm, s * 0.15, 0.55, 0.52, 4, 0.12, [M.redGlow, M.orangeGlow, M.redGlow, M.greenGlow]);
+    for (let i = 0; i < 4; i++) rbox(0.07, 0.55, 0.95, M.darkMetal, s * (0.08 + i * 0.22), 0.3, 0, arm);
+    weldSeam(arm, 0.7, s * 0.7, 0.3, 0.4, "y");
+    scarPlate(arm, 0.2, 0.25, 0.06, s * 0.4, 0.4, 0.48);
+    antennaCluster(arm, s * 0.38, 0.7, -0.28, 4, 0.55);
+    sphere(0.26, M.darkMetal, 0, 0, 0, arm, 16);
+    rbox(0.45, 0.75, 0.48, M.darkMetal, s * 0.22, -0.48, 0, arm, 0.05);
+    rbox(0.2, 0.55, 0.4, M.scarred, s * 0.4, -0.48, 0.1, arm);
+    piston(arm, new Vector3(s * 0.42, -0.1, -0.18), new Vector3(s * 0.4, -0.85, -0.2), 0.045);
+    piston(arm, new Vector3(s * 0.15, -0.15, -0.22), new Vector3(s * 0.15, -0.75, -0.18), 0.03);
+    cable(arm, [[s * 0.3, 0.1, -0.4], [s * 0.5, -0.3, -0.35], [s * 0.35, -0.7, -0.1]], 0.035);
     // gatling cannon
-    const g = pivot(arm, s * 0.2, -0.95, 0.3);
-    cyl(0.26, 0.26, 0.5, M.gunmetal, 0, 0, -0.1, g, 16).rotation.x = Math.PI / 2;
-    rbox(0.4, 0.3, 0.4, M.darkMetal, 0, 0.18, -0.2, g);
-    cable(g, [[0, 0.2, -0.35], [0, 0.45, -0.5], [0, 0.6, -0.3]], 0.04);
-    const spin = pivot(g, 0, 0, 0.3);
+    const g = pivot(arm, s * 0.22, -1.0, 0.32);
+    cyl(0.28, 0.28, 0.55, M.gunmetal, 0, 0, -0.1, g, 18).rotation.x = Math.PI / 2;
+    rbox(0.42, 0.32, 0.42, M.darkMetal, 0, 0.2, -0.22, g, 0.04);
+    rbox(0.38, 0.08, 0.38, M.hazard, 0, 0.35, -0.22, g);
+    cable(g, [[0, 0.22, -0.38], [0, 0.5, -0.55], [0, 0.65, -0.32]], 0.045);
+    const spin = pivot(g, 0, 0, 0.32);
     for (let i = 0; i < 6; i++) {
       const a = (i / 6) * Math.PI * 2;
-      cyl(0.05, 0.05, 1.0, M.gunBlack, Math.cos(a) * 0.14, Math.sin(a) * 0.14, 0.35, spin, 8).rotation.x = Math.PI / 2;
+      cyl(0.055, 0.055, 1.05, M.gunBlack, Math.cos(a) * 0.15, Math.sin(a) * 0.15, 0.38, spin, 8).rotation.x = Math.PI / 2;
     }
-    for (const z of [0.15, 0.55, 0.82]) torus(0.2, 0.035, M.gunmetal, spin).position.z = z;
-    cyl(0.05, 0.05, 1.0, M.darkMetal, 0, 0, 0.35, spin, 8).rotation.x = Math.PI / 2;
+    for (const z of [0.12, 0.5, 0.85]) torus(0.22, 0.038, M.gunmetal, spin).position.z = z;
+    cyl(0.055, 0.055, 1.05, M.darkMetal, 0, 0, 0.38, spin, 8).rotation.x = Math.PI / 2;
+    torus(0.18, 0.02, M.redGlow, spin).position.z = 0.9;
     spinners.push(spin);
     const muzzle = new Object3D();
-    muzzle.position.set(0, 0, 1.2);
+    muzzle.position.set(0, 0, 1.25);
     g.add(muzzle);
     muzzles.push(muzzle);
   }
-  return { root, body, hipL: L.hip, hipR: R.hip, kneeL: L.knee, kneeR: R.knee, reverseKnee: true, armL, armR, aim: -0.25, eye, eyeMat, muzzles, spinners, height: 3.3, eyeHeight: 1.75, radius: 1.0, scrapMats: [M.gunmetal, M.darkMetal, M.gunBlack] };
+  return { root, body, hipL: L.hip, hipR: R.hip, kneeL: L.knee, kneeR: R.knee, reverseKnee: true, armL, armR, aim: -0.25, eye, eyeMat, muzzles, spinners, height: 3.3, eyeHeight: 1.75, radius: 1.0, scrapMats: [M.gunmetal, M.darkMetal, M.gunBlack, M.scarred] };
 }
 
 export function buildRobot(kind: RobotKind): RobotRig {
@@ -922,39 +1080,72 @@ function elbowPos(S: Vector3, T: Vector3, a: number, b: number, pole: Vector3): 
   return S.clone().addScaledVector(dir, x).addScaledVector(bend, h);
 }
 
+/** MOLLE webbing strip with stitched rows. */
+function molleStrip(parent: Object3D, w: number, h: number, x: number, y: number, z: number, rows = 3): void {
+  rbox(w, h, 0.02, M.molle, x, y, z, parent, 0.008);
+  for (let i = 0; i < rows; i++) box(w * 0.92, 0.008, 0.008, M.gunBlack, x, y - h * 0.35 + i * (h * 0.7) / Math.max(1, rows - 1), z + 0.012, parent);
+}
+
+/** Soft joint undersuit band. */
+function jointBand(parent: Object3D, r: number, len: number, at: Vector3, dir: Vector3): void {
+  const m = cyl(r, r, len, M.undersuit, 0, 0, 0, parent, 12);
+  m.position.copy(at);
+  m.quaternion.copy(new Quaternion().setFromUnitVectors(UP, dir.clone().normalize()));
+}
+
 function glove(parent: Object3D, at: Vector3, dir: Vector3, s: number): void {
   const g = new Group();
   g.position.copy(at);
   g.quaternion.copy(new Quaternion().setFromUnitVectors(new Vector3(0, 0, 1), dir.clone().normalize()));
-  rbox(0.085 * s, 0.1 * s, 0.1 * s, M.rubber, 0, 0, 0, g, 0.025);
-  rbox(0.07 * s, 0.03 * s, 0.07 * s, M.armor, 0, 0.05 * s, 0, g, 0.012);
-  for (let i = 0; i < 4; i++) rbox(0.022 * s, 0.022 * s, 0.07 * s, M.rubber, (-0.03 + i * 0.02) * s, -0.03 * s, 0.05 * s, g, 0.008);
+  // knuckle plate + articulated fingers
+  rbox(0.09 * s, 0.105 * s, 0.11 * s, M.rubber, 0, 0, 0, g, 0.025);
+  rbox(0.078 * s, 0.035 * s, 0.08 * s, M.armor, 0, 0.055 * s, 0, g, 0.012);
+  for (let i = 0; i < 4; i++) {
+    const fx = (-0.032 + i * 0.021) * s;
+    rbox(0.02 * s, 0.02 * s, 0.055 * s, M.rubber, fx, -0.028 * s, 0.055 * s, g, 0.006);
+    rbox(0.016 * s, 0.016 * s, 0.04 * s, M.rubber, fx, -0.04 * s, 0.095 * s, g, 0.005);
+  }
+  // thumb
+  rbox(0.022 * s, 0.045 * s, 0.035 * s, M.rubber, -0.05 * s, 0.01 * s, 0.02 * s, g, 0.008).rotation.z = 0.5;
+  // wrist cuff
+  cyl(0.045 * s, 0.05 * s, 0.04 * s, M.armorLight, 0, 0, -0.06 * s, g, 12).rotation.x = Math.PI / 2;
   parent.add(g);
 }
 
-function arm(parent: Object3D, S: Vector3, T: Vector3, s: number, pole: Vector3, emblem: MeshStandardMaterial, side: number): void {
+function arm(parent: Object3D, S: Vector3, T: Vector3, s: number, pole: Vector3, accent: Material, side: number): void {
   const a = 0.29 * s;
   const b = 0.27 * s;
   const E = elbowPos(S, T, a, b, pole);
-  limbSeg(S, E, 0.058 * s, M.suit, parent);
-  limbSeg(E, T, 0.052 * s, M.suit, parent);
-  // bicep armour, elbow pad, forearm guard
-  const up = rbox(0.12 * s, a * 0.62, 0.12 * s, M.armor, 0, 0, 0, parent, 0.03);
-  up.position.copy(S.clone().lerp(E, 0.5));
+  // soft undersuit limbs
+  limbSeg(S, E, 0.055 * s, M.undersuit, parent);
+  limbSeg(E, T, 0.048 * s, M.undersuit, parent);
+  jointBand(parent, 0.062 * s, 0.04 * s, S.clone().lerp(E, 0.08), E.clone().sub(S));
+  jointBand(parent, 0.058 * s, 0.035 * s, E, T.clone().sub(E));
+  // bicep plate carrier segment
+  const up = rbox(0.125 * s, a * 0.58, 0.125 * s, M.armor, 0, 0, 0, parent, 0.028);
+  up.position.copy(S.clone().lerp(E, 0.48));
   up.quaternion.copy(new Quaternion().setFromUnitVectors(UP, E.clone().sub(S).normalize()));
-  const ep = sphere(0.06 * s, M.armorLight, E.x, E.y, E.z, parent, 12);
-  ep.scale.set(1, 1, 1.1);
-  const fa = rbox(0.11 * s, b * 0.66, 0.12 * s, M.armor, 0, 0, 0, parent, 0.03);
-  fa.position.copy(E.clone().lerp(T, 0.52));
+  // elbow pad (cupped)
+  const ep = sphere(0.065 * s, M.armorLight, E.x, E.y, E.z, parent, 14);
+  ep.scale.set(1.05, 1, 1.15);
+  rbox(0.08 * s, 0.04 * s, 0.09 * s, M.armor, E.x, E.y + 0.02 * s, E.z + 0.03 * s, parent, 0.015);
+  // forearm guard with rail + accent strip
+  const fa = rbox(0.115 * s, b * 0.62, 0.125 * s, M.armor, 0, 0, 0, parent, 0.028);
+  fa.position.copy(E.clone().lerp(T, 0.5));
   fa.quaternion.copy(new Quaternion().setFromUnitVectors(UP, T.clone().sub(E).normalize()));
-  const strip = box(0.02 * s, b * 0.3, 0.02 * s, M.greenGlow, 0, 0, 0, parent);
-  strip.position.copy(E.clone().lerp(T, 0.5)).add(new Vector3(side * 0.05 * s, 0, 0.03 * s));
+  const strip = box(0.018 * s, b * 0.35, 0.018 * s, accent, 0, 0, 0, parent);
+  strip.position.copy(E.clone().lerp(T, 0.5)).add(new Vector3(side * 0.055 * s, 0, 0.035 * s));
   strip.quaternion.copy(fa.quaternion);
+  // forearm MOLLE / cable
+  cable(parent, [
+    [S.x + side * 0.04 * s, S.y - 0.05 * s, S.z - 0.04 * s],
+    [E.x + side * 0.06 * s, E.y, E.z - 0.05 * s],
+    [T.x + side * 0.03 * s, T.y + 0.02 * s, T.z - 0.02 * s],
+  ], 0.01 * s);
   glove(parent, T, T.clone().sub(E), s);
-  void emblem;
 }
 
-/** Per-hero helmet silhouettes so Barracks reads at a glance. */
+/** Per-hero ballistic helmet: rails, visors, jaw seals — unique silhouettes. */
 function helmet(parent: Object3D, y: number, s: number, id: HeroId): void {
   const h = pivot(parent, 0, y, 0.01);
   const accent = id === "cloya" ? M.cyanGlow : id === "dax" ? M.orangeGlow : M.greenGlow;
@@ -966,44 +1157,120 @@ function helmet(parent: Object3D, y: number, s: number, id: HeroId): void {
         : id === "dax"
           ? new MeshStandardMaterial({ color: 0xd87828, metalness: 1, roughness: 0.12, emissive: 0x6a3000, emissiveIntensity: 0.55 })
           : M.visor;
-  const domeR = id === "brutus" ? 0.17 : id === "cloya" ? 0.148 : 0.158;
-  const dome = sphere(domeR * s, M.armor, 0, id === "brutus" ? 0.01 * s : 0, 0, h, 24);
-  dome.scale.set(id === "brutus" ? 1.08 : 1, id === "brutus" ? 1.08 : 1.04, id === "brutus" ? 1.18 : 1.12);
-  // visor band — shape varies by role
-  const visSpan = id === "cloya" ? 2.35 : id === "brutus" ? 1.9 : 2.1;
+  const domeR = id === "brutus" ? 0.175 : id === "cloya" ? 0.148 : 0.16;
+  const dome = sphere(domeR * s, id === "brutus" ? M.armorHeavy : M.armor, 0, id === "brutus" ? 0.01 * s : 0, 0, h, 28);
+  dome.scale.set(id === "brutus" ? 1.1 : 1, id === "brutus" ? 1.1 : 1.05, id === "brutus" ? 1.2 : 1.14);
+  // nape / occipital plate
+  rbox(0.22 * s, 0.1 * s, 0.12 * s, M.armorLight, 0, -0.02 * s, -0.12 * s, h, 0.03);
+  // ARC / accessory rails
+  for (const sd of [-1, 1]) {
+    rbox(0.025 * s, 0.04 * s, 0.22 * s, M.gunBlack, sd * 0.155 * s, 0.06 * s, -0.02 * s, h, 0.006);
+    for (let i = 0; i < 5; i++) box(0.03 * s, 0.012 * s, 0.012 * s, M.gunGrey, sd * 0.155 * s, 0.08 * s, -0.08 * s + i * 0.035 * s, h);
+  }
+  // visor band
+  const visSpan = id === "cloya" ? 2.4 : id === "brutus" ? 1.85 : 2.15;
   const vis = new Mesh(
-    cached(`visor${id}`, () => new SphereGeometry(0.163, 24, 8, Math.PI / 2 - visSpan / 2, visSpan, id === "dax" ? 1.2 : 1.35, id === "dax" ? 0.55 : 0.42)),
+    cached(`visor${id}`, () => new SphereGeometry(0.165, 28, 10, Math.PI / 2 - visSpan / 2, visSpan, id === "dax" ? 1.15 : 1.32, id === "dax" ? 0.58 : 0.45)),
     visorMat,
   );
-  vis.scale.set(s * (id === "brutus" ? 1.08 : 1), s * 1.04, s * (id === "brutus" ? 1.18 : 1.12));
+  vis.scale.set(s * (id === "brutus" ? 1.1 : 1), s * 1.05, s * (id === "brutus" ? 1.2 : 1.14));
   h.add(vis);
-  const brow = rbox((id === "brutus" ? 0.32 : 0.27) * s, (id === "brutus" ? 0.05 : 0.035) * s, 0.1 * s, M.armorLight, 0, 0.035 * s, 0.13 * s, h, 0.015);
-  brow.rotation.x = -0.25;
-  // jaw / respirator
-  rbox((id === "brutus" ? 0.24 : 0.2) * s, (id === "brutus" ? 0.11 : 0.08) * s, 0.13 * s, M.armor, 0, -0.1 * s, 0.07 * s, h, 0.03);
-  for (let i = 0; i < (id === "brutus" ? 4 : 3); i++) box(0.12 * s, 0.008 * s, 0.01 * s, M.gunBlack, 0, -0.09 * s - i * 0.015 * s, 0.137 * s, h);
+  // brow ridge / NVG mount
+  const brow = rbox((id === "brutus" ? 0.34 : 0.28) * s, (id === "brutus" ? 0.055 : 0.038) * s, 0.12 * s, M.armorLight, 0, 0.04 * s, 0.14 * s, h, 0.015);
+  brow.rotation.x = -0.28;
+  rbox(0.08 * s, 0.04 * s, 0.06 * s, M.gunBlack, 0, 0.08 * s, 0.16 * s, h, 0.01);
+  // jaw seal / respirator
+  rbox((id === "brutus" ? 0.26 : 0.21) * s, (id === "brutus" ? 0.12 : 0.085) * s, 0.14 * s, M.armor, 0, -0.105 * s, 0.075 * s, h, 0.03);
+  for (let i = 0; i < (id === "brutus" ? 5 : 3); i++) box(0.13 * s, 0.007 * s, 0.01 * s, M.gunBlack, 0, -0.09 * s - i * 0.014 * s, 0.145 * s, h);
+  // ear cups / comms
   for (const sd of [-1, 1]) {
-    cyl(0.055 * s, 0.055 * s, 0.05 * s, M.armorLight, sd * 0.16 * s, -0.015 * s, 0, h, 14).rotation.z = Math.PI / 2;
-    cyl(0.03 * s, 0.03 * s, 0.055 * s, M.gunBlack, sd * 0.165 * s, -0.015 * s, 0, h, 10).rotation.z = Math.PI / 2;
+    cyl(0.06 * s, 0.06 * s, 0.055 * s, M.armorLight, sd * 0.165 * s, -0.01 * s, 0, h, 16).rotation.z = Math.PI / 2;
+    cyl(0.032 * s, 0.032 * s, 0.06 * s, M.gunBlack, sd * 0.17 * s, -0.01 * s, 0, h, 12).rotation.z = Math.PI / 2;
+    box(0.02 * s, 0.02 * s, 0.015 * s, accent, sd * 0.2 * s, 0.04 * s, 0.02 * s, h);
   }
   if (id === "brutus") {
-    // riot brow crest + faceplate studs
-    rbox(0.06 * s, 0.08 * s, 0.28 * s, M.armorLight, 0, 0.18 * s, -0.02 * s, h, 0.015);
-    for (const sd of [-1, 1]) rbox(0.08 * s, 0.14 * s, 0.1 * s, M.armor, sd * 0.18 * s, -0.02 * s, 0.08 * s, h, 0.02);
+    // riot crest + cheek armour
+    rbox(0.07 * s, 0.1 * s, 0.3 * s, M.armorHeavy, 0, 0.19 * s, -0.02 * s, h, 0.015);
+    rbox(0.05 * s, 0.06 * s, 0.28 * s, M.hazard, 0, 0.2 * s, -0.02 * s, h, 0.01);
+    for (const sd of [-1, 1]) {
+      rbox(0.09 * s, 0.16 * s, 0.12 * s, M.armorHeavy, sd * 0.19 * s, -0.02 * s, 0.09 * s, h, 0.02);
+      cyl(0.015 * s, 0.015 * s, 0.02 * s, M.chrome, sd * 0.2 * s, 0.05 * s, 0.14 * s, h, 6);
+    }
   } else if (id === "cloya") {
-    // scout sensor stalk + rangefinder
-    span(new Vector3(-0.02 * s, 0.12 * s, -0.08 * s), new Vector3(-0.06 * s, 0.32 * s, -0.14 * s), 0.008 * s, M.gunBlack, h, 5, 0.012 * s);
-    sphere(0.016 * s, accent, -0.06 * s, 0.32 * s, -0.14 * s, h, 6);
-    rbox(0.1 * s, 0.04 * s, 0.08 * s, M.gunBlack, 0.14 * s, 0.02 * s, 0.1 * s, h, 0.01);
+    // recon antenna + rangefinder + cyan accent
+    span(new Vector3(-0.02 * s, 0.12 * s, -0.08 * s), new Vector3(-0.08 * s, 0.38 * s, -0.16 * s), 0.007 * s, M.gunBlack, h, 5, 0.011 * s);
+    sphere(0.018 * s, accent, -0.08 * s, 0.38 * s, -0.16 * s, h, 6);
+    span(new Vector3(0.02 * s, 0.1 * s, -0.06 * s), new Vector3(0.04 * s, 0.28 * s, -0.1 * s), 0.005 * s, M.gunGrey, h, 4);
+    rbox(0.11 * s, 0.045 * s, 0.09 * s, M.gunBlack, 0.15 * s, 0.025 * s, 0.11 * s, h, 0.01);
+    cyl(0.02 * s, 0.02 * s, 0.05 * s, accent, 0.2 * s, 0.025 * s, 0.14 * s, h, 8).rotation.x = Math.PI / 2;
+    box(0.06 * s, 0.012 * s, 0.012 * s, accent, 0, 0.14 * s, 0.12 * s, h);
   } else if (id === "dax") {
-    // demo tech goggle ridge + blast collar
-    rbox(0.3 * s, 0.04 * s, 0.12 * s, M.gunBlack, 0, 0.06 * s, 0.12 * s, h, 0.01);
-    cyl(0.1 * s, 0.12 * s, 0.1 * s, M.armorLight, 0, -0.18 * s, 0.02 * s, h, 14);
+    // blast goggle ridge + collar seal
+    rbox(0.32 * s, 0.045 * s, 0.13 * s, M.gunBlack, 0, 0.065 * s, 0.13 * s, h, 0.01);
+    for (const sd of [-1, 1]) torus(0.05 * s, 0.012 * s, M.orangeGlow, h).position.set(sd * 0.06 * s, 0.05 * s, 0.15 * s);
+    cyl(0.11 * s, 0.13 * s, 0.11 * s, M.armorLight, 0, -0.19 * s, 0.02 * s, h, 16);
+    rbox(0.28 * s, 0.04 * s, 0.1 * s, M.hazard, 0, -0.2 * s, 0.1 * s, h, 0.01);
+  } else {
+    // Hale assault — low-profile with IR strobe
+    rbox(0.06 * s, 0.03 * s, 0.05 * s, M.gunBlack, 0, 0.15 * s, 0.08 * s, h, 0.008);
+    box(0.03 * s, 0.015 * s, 0.015 * s, accent, 0, 0.16 * s, 0.1 * s, h);
   }
-  rbox(0.03 * s, 0.05 * s, 0.07 * s, M.gunBlack, 0.175 * s, 0.05 * s, 0.03 * s, h, 0.01);
-  sphere(0.012 * s, accent, 0.19 * s, 0.05 * s, 0.07 * s, h, 6);
-  rbox(0.04 * s, 0.03 * s, 0.26 * s, M.armorLight, 0, 0.165 * s, -0.01 * s, h, 0.012);
-  cyl(0.07 * s, 0.085 * s, 0.08 * s, M.suit, 0, -0.16 * s, 0, h, 14);
+  // Mandible mic + status LED
+  rbox(0.035 * s, 0.055 * s, 0.075 * s, M.gunBlack, 0.18 * s, 0.05 * s, 0.035 * s, h, 0.01);
+  sphere(0.014 * s, accent, 0.2 * s, 0.05 * s, 0.08 * s, h, 6);
+  // top mount rail
+  rbox(0.045 * s, 0.03 * s, 0.28 * s, M.armorLight, 0, 0.17 * s, -0.01 * s, h, 0.01);
+  // neck seal
+  cyl(0.075 * s, 0.09 * s, 0.09 * s, M.undersuit, 0, -0.17 * s, 0, h, 16);
+  cyl(0.085 * s, 0.095 * s, 0.04 * s, M.armor, 0, -0.2 * s, 0, h, 14);
+}
+
+/** Layered plate carrier with MOLLE pouches, radio, LEDs, emblem. */
+function plateCarrier(chest: Group, wf: number, id: HeroId, accent: Material, glowCol: number): void {
+  const heavy = id === "brutus";
+  // soft core
+  const core = capsule(0.15, 0.24, M.undersuit, chest);
+  core.scale.set(1.28 * wf, 1, 0.92);
+  // front plate
+  rbox(0.44 * wf, heavy ? 0.36 : 0.32, heavy ? 0.15 : 0.125, heavy ? M.armorHeavy : M.armor, 0, 0.11, 0.105, chest, 0.05);
+  rbox(0.32 * wf, 0.13, 0.09, M.armorLight, 0, 0.24, 0.16, chest, 0.03);
+  // abdominal cummerbund plates
+  for (let i = 0; i < 4; i++) rbox((0.3 - i * 0.02) * wf, 0.05, 0.065, M.armor, 0, -0.04 - i * 0.058, 0.105, chest, 0.018);
+  // back plate
+  rbox(0.42 * wf, 0.44, 0.11, M.armor, 0, 0.06, -0.12, chest, 0.04);
+  // collar / yoke
+  torus(0.105, 0.032, M.armorLight, chest).position.set(0, 0.32, 0);
+  (chest.children[chest.children.length - 1] as Mesh).rotation.x = Math.PI / 2;
+  // STAR-Tech emblem
+  decal(emblemTex(), 0.13, 0.13, chest, 0, 0.14, 0.175, 0, glowCol);
+  box(0.13, 0.012, 0.01, accent, 0, 0.04, 0.172, chest);
+  // chest radio + PTT
+  rbox(0.08, 0.1, 0.05, M.gunBlack, -0.16 * wf, 0.18, 0.16, chest, 0.015);
+  cyl(0.015, 0.015, 0.08, M.gunGrey, -0.16 * wf, 0.26, 0.16, chest, 6);
+  sphere(0.012, accent, -0.16 * wf, 0.3, 0.16, chest, 6);
+  rbox(0.04, 0.03, 0.025, M.polymer, -0.16 * wf, 0.12, 0.18, chest, 0.008);
+  // status LED strip
+  for (let i = 0; i < 5; i++) box(0.016, 0.016, 0.01, i % 2 ? accent : M.gunBlack, -0.08 + i * 0.04, -0.14, 0.165, chest);
+  // MOLLE rows + pouches
+  molleStrip(chest, 0.36 * wf, 0.08, 0, -0.02, 0.165, 3);
+  for (const [x, yy] of [[-0.14, -0.08], [0.14, -0.08], [-0.14, 0.02], [0.14, 0.02]] as const) {
+    rbox(0.075, 0.09, 0.055, M.pouch, x * wf, yy, 0.175, chest, 0.015);
+  }
+  if (id === "hale") {
+    for (const x of [-0.14, 0.14]) cyl(0.03, 0.03, 0.075, M.oliveDark, x * wf, -0.02, 0.16, chest, 10);
+    rbox(0.1, 0.06, 0.05, M.pouch, 0, 0.02, 0.18, chest, 0.012);
+  }
+  if (id === "brutus") {
+    rbox(0.38 * wf, 0.08, 0.04, M.hazard, 0, 0.28, 0.18, chest, 0.01);
+    for (const sd of [-1, 1]) rbox(0.06, 0.2, 0.08, M.armorHeavy, sd * 0.22 * wf, 0.1, 0.18, chest, 0.02);
+  }
+  if (id === "cloya") {
+    box(0.1, 0.01, 0.01, accent, 0, 0.22, 0.175, chest);
+    rbox(0.09, 0.05, 0.04, M.gunBlack, 0.16 * wf, 0.18, 0.16, chest, 0.01);
+  }
+  if (id === "dax") {
+    rbox(0.1, 0.08, 0.05, M.hazard, 0.16 * wf, 0.1, 0.17, chest, 0.012);
+  }
 }
 
 /** A STAR-Tech Enforcement trooper in role-distinct armour, holding their weapon. */
@@ -1011,94 +1278,129 @@ export function buildHero(id: HeroId): Group {
   const g = new Group();
   const female = id === "cloya";
   const s = id === "brutus" ? 1.06 : female ? 0.95 : 1;
-  const wf = female ? 0.88 : id === "brutus" ? 1.12 : id === "dax" ? 1.05 : 1;
+  const wf = female ? 0.88 : id === "brutus" ? 1.14 : id === "dax" ? 1.06 : 1;
   const glowCol = id === "cloya" ? 0x35d6ff : id === "dax" ? 0xff7a10 : 0x2cff6a;
   const accent = id === "cloya" ? M.cyanGlow : id === "dax" ? M.orangeGlow : M.greenGlow;
   const emb = new MeshStandardMaterial({ map: emblemTex(), transparent: true, emissive: glowCol, emissiveMap: emblemTex(), emissiveIntensity: 0.95, roughness: 0.4, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
-  // ---- legs (shin plating thicker for Brutus; Cloy lighter recon greaves)
+
+  // ---- legs: combat boots, knee pads, soft suit, greaves
   for (const sd of [-1, 1]) {
     const x = sd * 0.11 * wf;
-    rbox(0.13, 0.12, 0.29, M.rubber, x, 0.06, 0.04, g, 0.03);
-    rbox(0.14, 0.05, 0.3, M.gunBlack, x, 0.015, 0.04, g, 0.015);
-    rbox(0.12, 0.08, 0.14, M.armorLight, x, 0.14, 0.0, g, 0.03);
-    const shin = capsule(0.062, 0.32, M.suit, g);
-    shin.position.set(x, 0.33, 0);
-    rbox(id === "brutus" ? 0.15 : 0.13, 0.34, id === "brutus" ? 0.1 : 0.08, M.armor, x, 0.33, 0.05, g, 0.03);
-    if (id === "hale") box(0.012, 0.18, 0.012, accent, x + sd * 0.07, 0.36, 0.1, g);
-    const knee = sphere(0.072, M.armorLight, x, 0.52, 0.05, g, 14);
-    knee.scale.set(1, 0.95, 0.85);
-    const thigh = capsule(0.085 * wf, 0.3, M.suit, g);
-    thigh.position.set(x, 0.72, 0);
-    rbox(0.15 * wf, 0.24, 0.07, M.armor, x, 0.74, 0.07, g, 0.03);
-    rbox(0.06, 0.22, 0.13, M.armorLight, x + sd * 0.085 * wf, 0.74, 0, g, 0.02);
+    // boot: sole + midsole + upper + tread
+    rbox(0.14, 0.045, 0.32, M.bootSole, x, 0.022, 0.04, g, 0.015);
+    rbox(0.135, 0.05, 0.3, M.rubber, x, 0.055, 0.04, g, 0.02);
+    rbox(0.125, 0.1, 0.26, M.rubber, x, 0.12, 0.02, g, 0.03);
+    rbox(0.12, 0.08, 0.14, M.armorLight, x, 0.16, 0.0, g, 0.025);
+    for (let i = 0; i < 3; i++) box(0.12, 0.008, 0.02, M.gunBlack, x, 0.01, -0.06 + i * 0.08, g);
+    // shin undersuit + greave
+    const shin = capsule(0.06, 0.3, M.undersuit, g);
+    shin.position.set(x, 0.34, 0);
+    rbox(id === "brutus" ? 0.155 : id === "cloya" ? 0.115 : 0.13, 0.32, id === "brutus" ? 0.11 : 0.085, M.armor, x, 0.34, 0.05, g, 0.03);
+    if (id === "hale") box(0.012, 0.2, 0.012, accent, x + sd * 0.075, 0.38, 0.1, g);
+    if (id === "brutus") rbox(0.04, 0.2, 0.08, M.hazard, x + sd * 0.08, 0.36, 0.04, g, 0.01);
+    // knee pad cup
+    const knee = sphere(0.075, M.armorLight, x, 0.53, 0.055, g, 16);
+    knee.scale.set(1.05, 0.95, 0.9);
+    rbox(0.1, 0.05, 0.08, M.armor, x, 0.56, 0.08, g, 0.015);
+    jointBand(g, 0.07, 0.04, new Vector3(x, 0.53, 0), new Vector3(0, 1, 0));
+    // thigh
+    const thigh = capsule(0.088 * wf, 0.28, M.undersuit, g);
+    thigh.position.set(x, 0.73, 0);
+    rbox(0.155 * wf, 0.26, 0.08, M.armor, x, 0.75, 0.075, g, 0.03);
+    rbox(0.065, 0.24, 0.135, M.armorLight, x + sd * 0.09 * wf, 0.75, 0, g, 0.02);
+    molleStrip(g, 0.1, 0.14, x + sd * 0.1 * wf, 0.78, 0.08, 2);
   }
-  // thigh holster + pouches
-  rbox(0.06, 0.16, 0.1, M.pouch, 0.2 * wf, 0.8, 0.02, g, 0.02);
-  if (id === "dax") rbox(0.08, 0.14, 0.1, M.hazard, -0.22 * wf, 0.78, 0.02, g, 0.02);
-  // ---- pelvis + belt
-  rbox(0.34 * wf, 0.16, 0.22, M.suit, 0, 0.93, 0, g, 0.05);
-  rbox(0.36 * wf, 0.05, 0.25, M.gunBlack, 0, 1.0, 0, g, 0.015);
-  for (const [x, z] of [[-0.14, 0.1], [0.14, 0.1], [-0.19, -0.02], [0.19, -0.02], [0, -0.12]]) rbox(0.07, 0.08, 0.05, M.pouch, x * wf, 0.97, z, g, 0.015);
-  rbox(0.1, 0.12, 0.05, M.armor, 0, 0.9, 0.11, g, 0.02);
-  // ---- torso
+  // thigh holster + role pouches
+  rbox(0.065, 0.17, 0.1, M.pouch, 0.21 * wf, 0.8, 0.02, g, 0.02);
+  rbox(0.04, 0.12, 0.06, M.gunBlack, 0.21 * wf, 0.82, 0.08, g, 0.01);
+  if (id === "dax") {
+    rbox(0.085, 0.15, 0.1, M.hazard, -0.23 * wf, 0.78, 0.02, g, 0.02);
+    rbox(0.07, 0.1, 0.08, M.pouch, -0.23 * wf, 0.7, 0.08, g, 0.015);
+  }
+  if (id === "cloya") rbox(0.05, 0.12, 0.07, M.oliveDark, -0.2 * wf, 0.8, 0.02, g, 0.015);
+
+  // ---- pelvis + battle belt
+  rbox(0.35 * wf, 0.17, 0.23, M.undersuit, 0, 0.93, 0, g, 0.05);
+  rbox(0.38 * wf, 0.055, 0.26, M.gunBlack, 0, 1.01, 0, g, 0.015);
+  for (const [x, z] of [[-0.14, 0.1], [0.14, 0.1], [-0.2, -0.02], [0.2, -0.02], [0, -0.13], [-0.1, -0.12], [0.1, -0.12]] as const) {
+    rbox(0.07, 0.085, 0.05, M.pouch, x * wf, 0.97, z, g, 0.015);
+  }
+  rbox(0.11, 0.13, 0.055, M.armor, 0, 0.9, 0.12, g, 0.02);
+  // drop pouches / dump
+  for (const sd of [-1, 1]) rbox(0.08, 0.1, 0.06, M.molle, sd * 0.22 * wf, 0.95, -0.08, g, 0.015);
+
+  // ---- torso (chest pivot for breathing anim)
   const chest = pivot(g, 0, 1.22, 0);
   g.userData.chest = chest;
-  const core = capsule(0.15, 0.24, M.suit, chest);
-  core.scale.set(1.25 * wf, 1, 0.9);
-  const cp = rbox(0.42 * wf, id === "brutus" ? 0.34 : 0.3, id === "brutus" ? 0.14 : 0.12, M.armor, 0, 0.11, 0.1, chest, 0.05);
-  void cp;
-  rbox(0.3 * wf, 0.12, 0.08, M.armorLight, 0, 0.22, 0.15, chest, 0.03);
-  for (let i = 0; i < 3; i++) rbox((0.28 - i * 0.02) * wf, 0.055, 0.06, M.armor, 0, -0.05 - i * 0.065, 0.1, chest, 0.02);
-  rbox(0.4 * wf, 0.42, 0.1, M.armor, 0, 0.06, -0.11, chest, 0.04);
-  torus(0.1, 0.03, M.armorLight, chest).position.set(0, 0.3, 0);
-  (chest.children[chest.children.length - 1] as Mesh).rotation.x = Math.PI / 2;
-  decal(emblemTex(), 0.12, 0.12, chest, 0, 0.13, 0.163, 0, glowCol);
-  box(0.12, 0.012, 0.01, accent, 0, 0.03, 0.162, chest);
-  // chest status strip
-  for (let i = 0; i < 4; i++) box(0.018, 0.018, 0.01, i % 2 ? accent : M.gunBlack, -0.06 + i * 0.04, -0.12, 0.155, chest);
-  // grenades on Hale's chest rig
-  if (id === "hale") for (const x of [-0.13, 0.13]) cyl(0.028, 0.028, 0.07, M.oliveDark, x * wf, -0.02, 0.15, chest, 10);
-  // ---- shoulders (pauldrons with glowing emblem) — heavier for Brutus, swept for Cloy
+  plateCarrier(chest, wf, id, accent, glowCol);
+
+  // ---- shoulders / pauldrons
   for (const sd of [-1, 1]) {
-    const paScale = id === "brutus" ? 1.35 : id === "cloya" ? 1.0 : 1.15;
-    const pa = new Mesh(cached(`pauld${id}`, () => new SphereGeometry(0.13, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2)), M.armor);
-    pa.scale.set(paScale * s, id === "brutus" ? 1.05 : 0.95, id === "brutus" ? 1.4 : 1.25);
-    pa.position.set(sd * 0.27 * wf, 1.43, 0);
-    pa.rotation.z = -sd * (id === "cloya" ? 0.45 : 0.35);
+    const paScale = id === "brutus" ? 1.4 : id === "cloya" ? 0.95 : 1.15;
+    const pa = new Mesh(cached(`pauld${id}`, () => new SphereGeometry(0.135, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2)), id === "brutus" ? M.armorHeavy : M.armor);
+    pa.scale.set(paScale * s, id === "brutus" ? 1.1 : 0.95, id === "brutus" ? 1.45 : 1.28);
+    pa.position.set(sd * 0.28 * wf, 1.44, 0);
+    pa.rotation.z = -sd * (id === "cloya" ? 0.48 : 0.35);
     g.add(pa);
-    const pa2 = new Mesh(cached("pauld2", () => new SphereGeometry(0.115, 18, 8, 0, Math.PI * 2, 0, Math.PI / 2)), M.armorLight);
-    pa2.scale.set(1.1 * s, 0.7, 1.15);
-    pa2.position.set(sd * 0.3 * wf, 1.38, 0);
+    const pa2 = new Mesh(cached("pauld2", () => new SphereGeometry(0.12, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2)), M.armorLight);
+    pa2.scale.set(1.12 * s, 0.72, 1.18);
+    pa2.position.set(sd * 0.31 * wf, 1.39, 0);
     pa2.rotation.z = -sd * 0.6;
     g.add(pa2);
+    // deltoid soft suit peek
+    sphere(0.08 * s, M.undersuit, sd * 0.26 * wf, 1.38, 0, g, 10);
     const e = new Mesh(cached("pl0.1,0.1", () => new PlaneGeometry(0.1, 0.1)), emb);
-    e.position.set(sd * 0.395 * wf, 1.4, 0);
+    e.position.set(sd * 0.41 * wf, 1.41, 0);
     e.rotation.set(0, sd * Math.PI / 2, sd * 0.3);
     g.add(e);
-    if (id === "brutus") rbox(0.04, 0.12, 0.2, M.hazard, sd * 0.36 * wf, 1.42, 0.05, g, 0.01);
+    if (id === "brutus") rbox(0.045, 0.14, 0.22, M.hazard, sd * 0.38 * wf, 1.43, 0.05, g, 0.01);
+    if (id === "cloya") box(0.02, 0.08, 0.02, accent, sd * 0.4 * wf, 1.45, 0.08, g);
+    if (id === "dax") box(0.02, 0.06, 0.02, accent, sd * 0.4 * wf, 1.42, 0.1, g);
   }
-  // ---- helmet
+
   helmet(g, 1.66, s, id);
-  // ---- backpacks
+
+  // ---- backpacks / loadout
   if (id === "dax") {
-    rbox(0.44 * wf, 0.56, 0.28, M.pouch, 0, 1.25, -0.3, g, 0.06);
-    rbox(0.36, 0.2, 0.26, M.oliveDark, 0, 1.6, -0.3, g, 0.04);
-    for (const sd of [-1, 1]) rbox(0.1, 0.3, 0.12, M.pouch, sd * 0.27 * wf, 1.2, -0.3, g, 0.03);
-    rbox(0.3, 0.06, 0.22, M.fabricGrey, 0, 1.56, -0.3, g, 0.02);
+    // demo ammo pack
+    rbox(0.46 * wf, 0.58, 0.3, M.pouch, 0, 1.25, -0.32, g, 0.06);
+    rbox(0.38, 0.22, 0.28, M.oliveDark, 0, 1.62, -0.32, g, 0.04);
+    rbox(0.32, 0.08, 0.24, M.hazard, 0, 1.55, -0.32, g, 0.02);
+    for (const sd of [-1, 1]) {
+      rbox(0.11, 0.32, 0.13, M.pouch, sd * 0.28 * wf, 1.2, -0.32, g, 0.03);
+      rbox(0.08, 0.1, 0.1, M.oliveDark, sd * 0.28 * wf, 1.45, -0.32, g, 0.02);
+    }
+    rbox(0.32, 0.065, 0.24, M.fabricGrey, 0, 1.58, -0.32, g, 0.02);
+    for (let i = 0; i < 3; i++) box(0.25, 0.015, 0.01, accent, 0, 1.35 + i * 0.08, -0.48, g);
+    molleStrip(g, 0.35, 0.2, 0, 1.2, -0.48, 4);
   } else if (id === "cloya") {
-    rbox(0.32, 0.42, 0.18, M.oliveDark, 0, 1.28, -0.23, g, 0.04);
-    rbox(0.26, 0.12, 0.05, M.vent, 0, 1.3, -0.33, g, 0.01);
-    span(new Vector3(-0.12, 1.45, -0.28), new Vector3(-0.16, 2.35, -0.34), 0.006, M.gunBlack, g, 5, 0.012);
-    sphere(0.018, M.greenGlow, -0.16, 2.35, -0.34, g, 6);
-    const dish = new Mesh(cached("dish", () => new SphereGeometry(0.07, 12, 6, 0, Math.PI * 2, 0, 1.0)), M.steel);
-    dish.position.set(0.1, 1.53, -0.25);
+    // recon radio pack + antenna + dish
+    rbox(0.34, 0.44, 0.2, M.oliveDark, 0, 1.28, -0.25, g, 0.04);
+    rbox(0.28, 0.14, 0.055, M.vent, 0, 1.3, -0.36, g, 0.01);
+    for (let i = 0; i < 3; i++) box(0.2, 0.012, 0.01, accent, 0, 1.22 + i * 0.07, -0.38, g);
+    span(new Vector3(-0.12, 1.45, -0.3), new Vector3(-0.18, 2.4, -0.38), 0.006, M.gunBlack, g, 5, 0.012);
+    sphere(0.02, accent, -0.18, 2.4, -0.38, g, 6);
+    span(new Vector3(0.08, 1.48, -0.28), new Vector3(0.1, 1.95, -0.32), 0.005, M.gunGrey, g, 4);
+    const dish = new Mesh(cached("dish", () => new SphereGeometry(0.075, 14, 7, 0, Math.PI * 2, 0, 1.0)), M.steel);
+    dish.position.set(0.12, 1.55, -0.27);
     dish.rotation.x = -0.9;
     g.add(dish);
+    rbox(0.12, 0.08, 0.08, M.pouch, 0.18, 1.15, -0.22, g, 0.02);
+  } else if (id === "brutus") {
+    // riot support pack
+    rbox(0.4 * wf, 0.4, 0.16, M.armorHeavy, 0, 1.3, -0.23, g, 0.04);
+    rbox(0.3, 0.12, 0.05, M.hazard, 0, 1.4, -0.32, g, 0.015);
+    rbox(0.12, 0.2, 0.1, M.pouch, 0.22 * wf, 1.2, -0.22, g, 0.03);
+    rbox(0.12, 0.2, 0.1, M.pouch, -0.22 * wf, 1.2, -0.22, g, 0.03);
   } else {
-    rbox(0.34 * wf, 0.36, 0.14, M.oliveDark, 0, 1.3, -0.21, g, 0.04);
-    rbox(0.1, 0.18, 0.1, M.pouch, 0.2 * wf, 1.2, -0.2, g, 0.03);
+    // Hale assault pack
+    rbox(0.36 * wf, 0.38, 0.15, M.oliveDark, 0, 1.3, -0.22, g, 0.04);
+    rbox(0.12, 0.2, 0.1, M.pouch, 0.2 * wf, 1.2, -0.21, g, 0.03);
+    rbox(0.1, 0.14, 0.08, M.pouch, -0.18 * wf, 1.25, -0.21, g, 0.025);
+    molleStrip(g, 0.28, 0.16, 0, 1.25, -0.3, 3);
   }
-  // ---- weapon + arms reaching for it
+
+  // ---- weapon + arms
   const wk: WeaponKind = id === "brutus" ? "pistol" : id === "hale" ? "rifle" : id === "cloya" ? "sniper" : "rotary";
   const wpn = buildWeapon(wk).root;
   const shoulderL = new Vector3(-0.3 * wf, 1.4, 0.0);
@@ -1108,15 +1410,14 @@ export function buildHero(id: HeroId): Group {
     wpn.rotation.set(0.15, 0.05, 0);
     g.add(wpn);
     const grip = new Vector3(0.27, 0.97, 0.24);
-    arm(g, shoulderR, grip, s, new Vector3(0.6, -0.3, -1), emb, 1);
+    arm(g, shoulderR, grip, s, new Vector3(0.6, -0.3, -1), accent, 1);
     const sh = buildShield();
     sh.scale.setScalar(1.12);
     sh.position.set(-0.24, 1.15, 0.42);
     sh.rotation.y = 0.3;
     g.add(sh);
-    arm(g, shoulderL, new Vector3(-0.22, 1.12, 0.33), s, new Vector3(-1, -0.4, -0.3), emb, -1);
+    arm(g, shoulderL, new Vector3(-0.22, 1.12, 0.33), s, new Vector3(-1, -0.4, -0.3), accent, -1);
   } else {
-    // weapon held across the body, muzzle low and to the left (as in the slide art)
     const base = id === "dax" ? new Vector3(0.12, 1.02, 0.26) : new Vector3(0.1, 1.16, 0.24);
     wpn.position.copy(base);
     wpn.rotation.set(id === "dax" ? 0.05 : 0.35, -0.55, 0);
@@ -1126,12 +1427,11 @@ export function buildHero(id: HeroId): Group {
     const foreLocal = id === "dax" ? new Vector3(0, -0.1, 0.08) : id === "cloya" ? new Vector3(0, -0.04, 0.3) : new Vector3(0, -0.03, 0.3);
     const grip = gripLocal.applyMatrix4(wpn.matrix);
     const fore = foreLocal.applyMatrix4(wpn.matrix);
-    arm(g, shoulderR, grip, s, new Vector3(1, -0.5, -0.6), emb, 1);
-    arm(g, shoulderL, fore, s, new Vector3(-1, -0.8, 0), emb, -1);
+    arm(g, shoulderR, grip, s, new Vector3(1, -0.5, -0.6), accent, 1);
+    arm(g, shoulderL, fore, s, new Vector3(-1, -0.8, 0), accent, -1);
     if (id === "dax") {
-      // ammo feed from the backpack to the rotary gun
       const feed = new Vector3(0.14, -0.04, -0.12).applyMatrix4(wpn.matrix);
-      cable(g, [[0.2, 1.1, -0.35], [0.34, 0.95, -0.1], [feed.x + 0.05, feed.y - 0.05, feed.z - 0.05], [feed.x, feed.y, feed.z]], 0.03, M.gunGrey);
+      cable(g, [[0.2, 1.1, -0.38], [0.34, 0.95, -0.1], [feed.x + 0.05, feed.y - 0.05, feed.z - 0.05], [feed.x, feed.y, feed.z]], 0.03, M.gunGrey);
     }
   }
   g.scale.setScalar(s);
@@ -1144,22 +1444,35 @@ export function buildHero(id: HeroId): Group {
 export function buildFPArm(left: boolean): Group {
   const g = new Group();
   const sd = left ? -1 : 1;
-  rbox(0.085, 0.1, 0.11, M.rubber, 0, 0, 0, g, 0.025);
-  rbox(0.075, 0.03, 0.08, M.armor, 0, 0.05, 0, g, 0.012);
-  for (let i = 0; i < 4; i++) rbox(0.02, 0.022, 0.06, M.rubber, -0.03 + i * 0.02, -0.035, -0.04, g, 0.008);
-  rbox(0.022, 0.05, 0.03, M.rubber, sd * -0.045, 0.01, -0.03, g, 0.008);
-  const fore = capsule(0.05, 0.36, M.suit, g);
+  // glove / hand
+  rbox(0.09, 0.105, 0.12, M.rubber, 0, 0, 0, g, 0.025);
+  rbox(0.08, 0.035, 0.085, M.armor, 0, 0.055, 0, g, 0.012);
+  for (let i = 0; i < 4; i++) {
+    const fx = -0.032 + i * 0.021;
+    rbox(0.02, 0.02, 0.055, M.rubber, fx, -0.032, -0.04, g, 0.006);
+    rbox(0.016, 0.016, 0.035, M.rubber, fx, -0.045, -0.08, g, 0.005);
+  }
+  rbox(0.024, 0.05, 0.035, M.rubber, sd * -0.048, 0.01, -0.03, g, 0.008);
+  // wrist cuff
+  cyl(0.048, 0.052, 0.045, M.armorLight, 0, -0.02, 0.08, g, 12).rotation.x = Math.PI / 2 - 0.25;
+  // forearm undersuit + plate
+  const fore = capsule(0.052, 0.38, M.undersuit, g);
   fore.rotation.x = Math.PI / 2 - 0.25;
-  fore.position.set(0.0, -0.05, 0.24);
-  const guard = rbox(0.1, 0.1, 0.3, M.armor, 0, -0.03, 0.2, g, 0.03);
+  fore.position.set(0.0, -0.05, 0.26);
+  const guard = rbox(0.11, 0.11, 0.32, M.armor, 0, -0.03, 0.22, g, 0.03);
   guard.rotation.x = -0.25;
-  const strip = box(0.012, 0.012, 0.14, M.greenGlow, sd * 0.051, -0.02, 0.18, g);
+  rbox(0.1, 0.04, 0.2, M.armorLight, 0, 0.02, 0.22, g, 0.015).rotation.x = -0.25;
+  const strip = box(0.014, 0.014, 0.16, M.greenGlow, sd * 0.055, -0.02, 0.2, g);
   strip.rotation.x = -0.25;
-  const badge = new Mesh(new PlaneGeometry(0.06, 0.06), new MeshStandardMaterial({ map: emblemTex(), transparent: true, emissive: 0x2cff6a, emissiveMap: emblemTex(), emissiveIntensity: 0.8 }));
-  badge.position.set(sd * 0.052, -0.03, 0.26);
+  // MOLLE on forearm
+  for (let i = 0; i < 3; i++) box(0.08, 0.008, 0.01, M.gunBlack, 0, -0.06, 0.14 + i * 0.06, g);
+  const badge = new Mesh(new PlaneGeometry(0.065, 0.065), new MeshStandardMaterial({ map: emblemTex(), transparent: true, emissive: 0x2cff6a, emissiveMap: emblemTex(), emissiveIntensity: 0.8 }));
+  badge.position.set(sd * 0.056, -0.03, 0.28);
   badge.rotation.y = sd * Math.PI / 2;
   g.add(badge);
-  rbox(0.11, 0.11, 0.06, M.armorLight, 0, -0.06, 0.38, g, 0.03).rotation.x = -0.25;
+  // elbow pad toward camera
+  rbox(0.12, 0.12, 0.07, M.armorLight, 0, -0.07, 0.42, g, 0.03).rotation.x = -0.25;
+  sphere(0.055, M.undersuit, 0, -0.08, 0.48, g, 10);
   compact(g, new Set<Object3D>([badge]));
   return g;
 }

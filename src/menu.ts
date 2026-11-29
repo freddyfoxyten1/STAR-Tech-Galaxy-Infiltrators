@@ -487,10 +487,22 @@ export class Menu {
     const warm = new PointLight(0xffb070, 40, 24, 1.4);
     warm.position.set(11, 5, -4);
     s.add(warm);
-    const heroLight = new SpotLight(0xf0fff4, 140, 14, 0.5, 0.6, 1.2);
-    heroLight.position.set(0, 7, 9.5);
-    heroLight.target.position.set(0, 1, 6.2);
+    // bright showcase lighting so rebuilt troopers read clearly on the pedestal
+    const heroLight = new SpotLight(0xf5fff8, 260, 16, 0.55, 0.45, 1.1);
+    heroLight.position.set(0, 7.2, 9.8);
+    heroLight.target.position.set(0, 1.1, 6.2);
     s.add(heroLight, heroLight.target);
+    const heroFill = new SpotLight(0xa8d8ff, 90, 14, 0.7, 0.55, 1.2);
+    heroFill.position.set(-4.5, 5.5, 8);
+    heroFill.target.position.set(0, 1, 6.2);
+    s.add(heroFill, heroFill.target);
+    const heroRim = new SpotLight(0xffc090, 70, 12, 0.6, 0.5, 1.3);
+    heroRim.position.set(4.2, 4.8, 4.5);
+    heroRim.target.position.set(0, 1.2, 6.2);
+    s.add(heroRim, heroRim.target);
+    const heroFloor = new PointLight(0x2cff6a, 18, 5, 1.8);
+    heroFloor.position.set(0, 0.4, 6.2);
+    s.add(heroFloor);
     // heroes (Barracks)
     HEROES.forEach((h, i) => {
       const g = buildHero(h.id);
@@ -744,7 +756,13 @@ export class Menu {
       const g = this.heroes.get(h.id)!;
       const sel = h.id === this.save.hero;
       const target = sel ? new Vector3(0, 0.18, 6.2) : new Vector3(-3.4 + i * 2.25, 0, 3.0);
-      g.position.lerp(target, Math.min(1, dt * 5));
+      // snap faster in barracks so the showcase hero is obviously on the pedestal
+      const rate = this.screen === "barracks" ? (sel ? 10 : 6) : 5;
+      g.position.lerp(target, Math.min(1, dt * rate));
+      const wantScale = sel && this.screen === "barracks" ? 1.12 : 1;
+      const cs = g.scale.x;
+      const ns = cs + (wantScale - cs) * Math.min(1, dt * 6);
+      g.scale.setScalar(ns);
       if (sel) g.rotation.y = 0.35 + Math.sin(this.t * 0.5) * 0.5;
       else g.rotation.y += (0 - g.rotation.y) * Math.min(1, dt * 4);
       const chest = g.userData.chest as Object3D | undefined;

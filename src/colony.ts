@@ -180,8 +180,11 @@ function buildColonyProps(lv: Level): void {
   for (const x of [62.2, 63.1]) lv.addProp(P.locker(), x, 13.35, 0, { w: 0.6, d: 0.5, h: 2.0 });
   const bench = new Group();
   rbox(2.0, 0.1, 0.5, M.steel, 0, 0.45, 0, bench, 0.02);
+  rbox(1.9, 0.04, 0.42, M.darkMetal, 0, 0.4, 0, bench, 0.01);
   for (const s of [-1, 1]) box(0.08, 0.45, 0.4, M.darkMetal, s * 0.9, 0.22, 0, bench);
   lv.addProp(bench, 63, 17.65, 0, { w: 2.0, d: 0.5, h: 0.5, sight: false });
+  lv.addProp(P.ammoCase(), 61.6, 17.2, 0.3);
+  lv.addProp(P.medkit(), 64.2, 17.4, -0.2);
   // ---- landing tunnel
   const tp = new Group();
   for (let i = 0; i < 3; i++) {
@@ -191,6 +194,7 @@ function buildColonyProps(lv: Level): void {
   }
   lv.addProp(tp, 53, 15.5);
   lv.addProp(P.barrel(true), 58.6, 16.5, 0, { w: 0.65, d: 0.65, h: 0.9 });
+  lv.addProp(P.barrel(), 57.8, 14.2, 0.5, { w: 0.65, d: 0.65, h: 0.9 });
   // ---- commons: the colony's heart (tables, canteen, a tree in the middle, the colonists' barricade)
   const tree = new Group();
   cyl(1.15, 1.2, 0.6, M.crateGrey, 0, 0.3, 0, tree, 20);
@@ -208,6 +212,7 @@ function buildColonyProps(lv: Level): void {
   }
   crates(lv, 50.3, 12.4, 2);
   crates(lv, 50.3, 18.6, 1, true);
+  crates(lv, 40.5, 18.8, 1, false);
   lv.addProp(P.barrel(), 49.9, 17.5, 0, { w: 0.65, d: 0.65, h: 0.9 });
   lv.addProp(P.consoleDesk("#ffb040", "colc1", 1.2), 39.8, 11.5, Math.PI / 2, { w: 1.2, d: 0.8, h: 1.0, sight: false });
   // the med bay door terminal
@@ -215,6 +220,7 @@ function buildColonyProps(lv: Level): void {
   // ---- habitat: bunks, lockers, a table
   for (const x of [42.2, 44.2, 48.8, 50.4]) lv.addProp(P.bunkBed(x > 46), x, 2.1, 0, { w: 1.0, d: 2.05, h: 1.9 });
   for (const x of [41, 41.7, 49.1, 49.8]) lv.addProp(P.locker(), x, 6.6, Math.PI, { w: 0.6, d: 0.5, h: 2.0 });
+  lv.addProp(P.weaponRack(), 46.5, 6.55, Math.PI, { w: 1.6, d: 0.35, h: 1.9 });
   table(lv, 46.6, 4.4);
   for (const [x, z] of [[43.2, 4.6], [49.6, 4.3]]) {
     const b = new Group();

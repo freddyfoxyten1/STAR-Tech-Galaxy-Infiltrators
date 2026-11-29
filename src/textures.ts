@@ -116,34 +116,67 @@ export function woodTex(): Texture {
 export function diamondPlateTex(key: string, base: string): Texture {
   const k = `diamond:${key}`;
   if (cache.has(k)) return cache.get(k)!;
-  const S = 256;
+  const S = 512;
   const [c, g] = canvas(S, S);
   g.fillStyle = base;
   g.fillRect(0, 0, S, S);
-  noise(g, S, S, 0.18, 2400);
-  for (let y = 0; y < S; y += 16) {
-    for (let x = (y / 16) % 2 ? 8 : 0; x < S; x += 16) {
+  // subtle brushed base gradient
+  const brush = g.createLinearGradient(0, 0, S, S);
+  brush.addColorStop(0, "rgba(255,255,255,0.06)");
+  brush.addColorStop(0.5, "rgba(0,0,0,0)");
+  brush.addColorStop(1, "rgba(0,0,0,0.08)");
+  g.fillStyle = brush;
+  g.fillRect(0, 0, S, S);
+  noise(g, S, S, 0.14, 4800);
+  const step = 20;
+  for (let y = 0; y < S; y += step) {
+    for (let x = (Math.floor(y / step) % 2 ? step / 2 : 0); x < S; x += step) {
       g.save();
-      g.translate(x + 4, y + 8);
-      g.rotate(((y / 16) % 2 ? 1 : -1) * 0.7);
-      g.fillStyle = "rgba(255,255,255,0.12)";
-      g.fillRect(-5, -1.5, 10, 3);
-      g.fillStyle = "rgba(0,0,0,0.3)";
-      g.fillRect(-5, 1.5, 10, 1.5);
+      g.translate(x + 5, y + 10);
+      g.rotate(((Math.floor(y / step) % 2 ? 1 : -1) * 0.72));
+      // raised diamond with highlight + shadow
+      g.fillStyle = "rgba(255,255,255,0.16)";
+      g.beginPath();
+      g.moveTo(-7, 0);
+      g.lineTo(0, -2.2);
+      g.lineTo(7, 0);
+      g.lineTo(0, 2.2);
+      g.closePath();
+      g.fill();
+      g.fillStyle = "rgba(0,0,0,0.32)";
+      g.beginPath();
+      g.moveTo(-7, 0);
+      g.lineTo(0, 2.2);
+      g.lineTo(7, 0);
+      g.lineTo(0, 3.4);
+      g.closePath();
+      g.fill();
       g.restore();
     }
   }
-  // rust spots
-  for (let i = 0; i < 14; i++) {
-    const grd = g.createRadialGradient(0, 0, 0, 0, 0, 30);
-    grd.addColorStop(0, "rgba(120,60,20,0.35)");
+  // weld / plate seams
+  g.strokeStyle = "rgba(0,0,0,0.18)";
+  g.lineWidth = 2;
+  g.strokeRect(2, 2, S - 4, S - 4);
+  g.strokeStyle = "rgba(255,255,255,0.06)";
+  g.lineWidth = 1;
+  g.beginPath();
+  g.moveTo(S / 2, 0);
+  g.lineTo(S / 2, S);
+  g.stroke();
+  // rust / oil spots
+  for (let i = 0; i < 22; i++) {
+    const r = 18 + rnd() * 28;
+    const grd = g.createRadialGradient(0, 0, 0, 0, 0, r);
+    grd.addColorStop(0, i % 3 === 0 ? "rgba(20,18,12,0.28)" : "rgba(120,60,20,0.32)");
     grd.addColorStop(1, "rgba(120,60,20,0)");
     g.save();
     g.translate(rnd() * S, rnd() * S);
     g.fillStyle = grd;
-    g.fillRect(-30, -30, 60, 60);
+    g.fillRect(-r, -r, r * 2, r * 2);
     g.restore();
   }
+  scratches(g, S, S, 160);
   const t = finish(c);
   cache.set(k, t);
   return t;
@@ -192,21 +225,69 @@ export function hazardTex(): Texture {
 export function screenTex(key: string, color: string, bg = "#021018"): Texture {
   const k = `screen:${key}`;
   if (cache.has(k)) return cache.get(k)!;
-  const [c, g] = canvas(128, 96);
+  const W = 256;
+  const H = 192;
+  const [c, g] = canvas(W, H);
   g.fillStyle = bg;
-  g.fillRect(0, 0, 128, 96);
+  g.fillRect(0, 0, W, H);
+  // soft vignette
+  const vig = g.createRadialGradient(W / 2, H / 2, 20, W / 2, H / 2, W * 0.7);
+  vig.addColorStop(0, "rgba(0,0,0,0)");
+  vig.addColorStop(1, "rgba(0,0,0,0.45)");
+  g.fillStyle = vig;
+  g.fillRect(0, 0, W, H);
+  // header bar
   g.fillStyle = color;
-  g.globalAlpha = 0.9;
-  for (let y = 8; y < 90; y += 7) {
-    const w = 20 + rnd() * 90;
-    g.fillRect(6, y, w, 3);
+  g.globalAlpha = 0.25;
+  g.fillRect(0, 0, W, 22);
+  g.globalAlpha = 0.95;
+  g.font = "bold 11px Consolas, monospace";
+  g.fillText("SYS · " + key.toUpperCase().slice(0, 10), 10, 15);
+  g.fillStyle = color;
+  g.globalAlpha = 0.85;
+  for (let y = 30; y < 110; y += 9) {
+    const w = 30 + rnd() * 140;
+    g.fillRect(10, y, w, 3);
+    if (rnd() > 0.6) {
+      g.globalAlpha = 0.35;
+      g.fillRect(10 + w + 6, y, 12 + rnd() * 40, 3);
+      g.globalAlpha = 0.85;
+    }
   }
-  g.globalAlpha = 0.5;
+  // waveform / radar panel
+  g.globalAlpha = 0.55;
   g.strokeStyle = color;
-  g.strokeRect(2, 2, 124, 92);
+  g.lineWidth = 1.5;
   g.beginPath();
-  for (let x = 0; x < 50; x++) g.lineTo(70 + x, 60 + Math.sin(x * 0.5) * 10 * rnd());
+  for (let x = 0; x < 110; x++) g.lineTo(130 + x, 130 + Math.sin(x * 0.18 + rnd()) * 18 * (0.4 + rnd() * 0.6));
   g.stroke();
+  // mini grid
+  g.globalAlpha = 0.2;
+  for (let i = 0; i < 6; i++) {
+    g.beginPath();
+    g.moveTo(130, 100 + i * 12);
+    g.lineTo(240, 100 + i * 12);
+    g.stroke();
+  }
+  // status pips
+  g.globalAlpha = 0.9;
+  for (let i = 0; i < 5; i++) {
+    g.fillStyle = i % 2 ? color : "#ff6040";
+    g.beginPath();
+    g.arc(18 + i * 18, H - 16, 4, 0, Math.PI * 2);
+    g.fill();
+  }
+  g.globalAlpha = 0.6;
+  g.strokeStyle = color;
+  g.lineWidth = 2;
+  g.strokeRect(3, 3, W - 6, H - 6);
+  g.globalAlpha = 0.25;
+  g.strokeRect(8, 8, W - 16, H - 16);
+  // scanline overlay
+  g.globalAlpha = 0.08;
+  g.fillStyle = "#ffffff";
+  for (let y = 0; y < H; y += 3) g.fillRect(0, y, W, 1);
+  g.globalAlpha = 1;
   const t = finish(c, false);
   cache.set(k, t);
   return t;
@@ -855,34 +936,67 @@ export function lockerTex(key: string, base: string, num: string): Texture {
   const [c, g] = canvas(W, H);
   g.fillStyle = base;
   g.fillRect(0, 0, W, H);
-  noise(g, W, H, 0.08, 3000);
-  g.strokeStyle = "rgba(0,0,0,0.6)";
-  g.lineWidth = 4;
-  g.strokeRect(10, 10, W - 20, H - 20);
-  for (let i = 0; i < 6; i++) {
-    const y = 40 + i * 16;
-    g.fillStyle = "rgba(0,0,0,0.7)";
-    g.fillRect(50, y, W - 100, 7);
-    g.fillStyle = "rgba(255,255,255,0.15)";
-    g.fillRect(50, y + 7, W - 100, 2);
+  // panel shading
+  const shade = g.createLinearGradient(0, 0, W, 0);
+  shade.addColorStop(0, "rgba(0,0,0,0.18)");
+  shade.addColorStop(0.5, "rgba(255,255,255,0.06)");
+  shade.addColorStop(1, "rgba(0,0,0,0.22)");
+  g.fillStyle = shade;
+  g.fillRect(0, 0, W, H);
+  noise(g, W, H, 0.08, 3600);
+  // outer frame + inner recess
+  g.strokeStyle = "rgba(0,0,0,0.65)";
+  g.lineWidth = 5;
+  g.strokeRect(8, 8, W - 16, H - 16);
+  g.strokeStyle = "rgba(255,255,255,0.18)";
+  g.lineWidth = 1.5;
+  g.strokeRect(14, 14, W - 28, H - 28);
+  // louvers (upper + lower)
+  for (let i = 0; i < 7; i++) {
+    const y = 36 + i * 15;
+    g.fillStyle = "rgba(0,0,0,0.72)";
+    g.fillRect(48, y, W - 96, 6);
+    g.fillStyle = "rgba(255,255,255,0.14)";
+    g.fillRect(48, y + 6, W - 96, 2);
   }
-  for (let i = 0; i < 6; i++) {
-    const y = H - 150 + i * 16;
-    g.fillStyle = "rgba(0,0,0,0.7)";
-    g.fillRect(50, y, W - 100, 7);
+  for (let i = 0; i < 7; i++) {
+    const y = H - 160 + i * 15;
+    g.fillStyle = "rgba(0,0,0,0.72)";
+    g.fillRect(48, y, W - 96, 6);
+    g.fillStyle = "rgba(255,255,255,0.1)";
+    g.fillRect(48, y + 6, W - 96, 1.5);
   }
-  g.fillStyle = "#222";
-  g.fillRect(W - 60, H * 0.45, 18, 60);
-  g.fillStyle = "rgba(255,255,255,0.3)";
-  g.fillRect(W - 58, H * 0.45 + 2, 4, 56);
+  // vertical seam
+  g.fillStyle = "rgba(0,0,0,0.35)";
+  g.fillRect(W / 2 - 1, 30, 2, H - 60);
+  // latch / handle
+  g.fillStyle = "#1a1c1e";
+  g.fillRect(W - 62, H * 0.44, 22, 70);
+  g.fillStyle = "rgba(255,255,255,0.28)";
+  g.fillRect(W - 60, H * 0.44 + 3, 5, 64);
+  g.fillStyle = "#6a7076";
+  g.fillRect(W - 52, H * 0.5, 8, 28);
+  // number plate with screw heads
   g.fillStyle = "#e8e2c6";
-  g.fillRect(W / 2 - 40, 160, 80, 44);
+  g.fillRect(W / 2 - 42, 168, 84, 48);
+  g.strokeStyle = "rgba(0,0,0,0.45)";
+  g.lineWidth = 2;
+  g.strokeRect(W / 2 - 42, 168, 84, 48);
+  for (const [sx, sy] of [[W / 2 - 36, 174], [W / 2 + 36, 174], [W / 2 - 36, 208], [W / 2 + 36, 208]]) {
+    g.fillStyle = "rgba(0,0,0,0.45)";
+    g.beginPath();
+    g.arc(sx, sy, 2.5, 0, Math.PI * 2);
+    g.fill();
+  }
   g.fillStyle = "#111";
   g.font = "bold 34px Impact";
   g.textAlign = "center";
-  g.fillText(num, W / 2, 196);
-  grime(g, W, H, 12, "0,0,0", 0.35);
-  scratches(g, W, H, 120);
+  g.fillText(num, W / 2, 204);
+  // STAR-TECH stencil strip
+  g.fillStyle = "rgba(40,160,220,0.35)";
+  g.fillRect(40, 240, W - 80, 10);
+  grime(g, W, H, 14, "0,0,0", 0.32);
+  scratches(g, W, H, 140);
   const t = finish(c, false);
   cache.set(k, t);
   return t;
@@ -957,7 +1071,7 @@ export function cleanPanelTex(key: string, base: string, seam: string, cols = 1,
   const [c, g] = canvas(S, S);
   g.fillStyle = base;
   g.fillRect(0, 0, S, S);
-  noise(g, S, S, 0.025, 2500);
+  noise(g, S, S, 0.022, 2800);
   const pw = S / cols;
   const ph = S / rows;
   for (let y = 0; y < rows; y++)
@@ -976,40 +1090,57 @@ export function cleanPanelTex(key: string, base: string, seam: string, cols = 1,
         g.arcTo(px, py, px + w, py, r);
         g.closePath();
       };
-      // soft pillow shading
+      // soft pillow shading + specular edge
       const grd = g.createLinearGradient(px, py, px, py + h);
-      grd.addColorStop(0, "rgba(255,255,255,0.10)");
-      grd.addColorStop(0.5, "rgba(255,255,255,0)");
-      grd.addColorStop(1, "rgba(0,0,0,0.10)");
+      grd.addColorStop(0, "rgba(255,255,255,0.14)");
+      grd.addColorStop(0.35, "rgba(255,255,255,0.02)");
+      grd.addColorStop(0.7, "rgba(0,0,0,0.04)");
+      grd.addColorStop(1, "rgba(0,0,0,0.12)");
       path();
       g.fillStyle = grd;
       g.fill();
+      // recessed inset panel
+      g.fillStyle = "rgba(0,0,0,0.06)";
+      g.fillRect(px + 22, py + 22, w - 44, h - 44);
       g.strokeStyle = seam;
       g.lineWidth = 5;
       path();
       g.stroke();
-      g.strokeStyle = "rgba(255,255,255,0.35)";
+      g.strokeStyle = "rgba(255,255,255,0.38)";
       g.lineWidth = 1.5;
       g.save();
       g.translate(1.5, 1.5);
       path();
       g.stroke();
       g.restore();
-      // small fixings in the corners
+      // micro-rivet fixings
       for (const [fx, fy] of [[px + 16, py + 16], [px + w - 16, py + 16], [px + 16, py + h - 16], [px + w - 16, py + h - 16]]) {
-        g.fillStyle = "rgba(0,0,0,0.25)";
+        g.fillStyle = "rgba(0,0,0,0.28)";
         g.beginPath();
-        g.arc(fx, fy, 3, 0, Math.PI * 2);
+        g.arc(fx, fy, 3.2, 0, Math.PI * 2);
         g.fill();
+        g.fillStyle = "rgba(255,255,255,0.35)";
+        g.beginPath();
+        g.arc(fx - 0.8, fy - 0.8, 1.4, 0, Math.PI * 2);
+        g.fill();
+      }
+      // mid-panel service ports
+      if (h > 120) {
+        g.fillStyle = "rgba(20,24,28,0.55)";
+        g.fillRect(px + w * 0.35, py + h * 0.72, w * 0.3, 10);
+        g.fillStyle = "rgba(80,200,255,0.35)";
+        g.fillRect(px + w * 0.38, py + h * 0.74, 8, 6);
       }
     }
   if (accent) {
     g.fillStyle = accent;
-    g.globalAlpha = 0.8;
-    g.fillRect(S * 0.08, ph - 3, S * 0.2, 6);
+    g.globalAlpha = 0.85;
+    g.fillRect(S * 0.08, ph - 4, S * 0.22, 7);
+    g.globalAlpha = 0.25;
+    g.fillRect(S * 0.06, ph - 2, S * 0.26, 12);
     g.globalAlpha = 1;
   }
-  grime(g, S, S, 6, "0,0,0", 0.06);
+  grime(g, S, S, 5, "0,0,0", 0.05);
   const t = finish(c);
   cache.set(k, t);
   return t;
@@ -1096,26 +1227,35 @@ export function cloudTex(): Texture {
 export function foamTex(): Texture {
   const k = "foam";
   if (cache.has(k)) return cache.get(k)!;
-  const S = 256;
+  const S = 512;
   const [c, g] = canvas(S, S);
-  g.fillStyle = "#26282b";
+  g.fillStyle = "#1e2024";
   g.fillRect(0, 0, S, S);
-  const n = 4;
+  const n = 6;
   const s = S / n;
   for (let y = 0; y < n; y++)
     for (let x = 0; x < n; x++) {
       const vert = (x + y) % 2 === 0;
-      for (let i = 0; i < 4; i++) {
-        const grd = vert ? g.createLinearGradient(x * s + (i * s) / 4, 0, x * s + ((i + 1) * s) / 4, 0) : g.createLinearGradient(0, y * s + (i * s) / 4, 0, y * s + ((i + 1) * s) / 4);
-        grd.addColorStop(0, "#15171a");
-        grd.addColorStop(0.5, "#3a3d42");
-        grd.addColorStop(1, "#15171a");
+      const wedges = 5;
+      for (let i = 0; i < wedges; i++) {
+        const grd = vert
+          ? g.createLinearGradient(x * s + (i * s) / wedges, 0, x * s + ((i + 1) * s) / wedges, 0)
+          : g.createLinearGradient(0, y * s + (i * s) / wedges, 0, y * s + ((i + 1) * s) / wedges);
+        grd.addColorStop(0, "#0e1013");
+        grd.addColorStop(0.45, "#3e4248");
+        grd.addColorStop(0.55, "#4a4e54");
+        grd.addColorStop(1, "#0e1013");
         g.fillStyle = grd;
-        if (vert) g.fillRect(x * s + (i * s) / 4, y * s, s / 4, s);
-        else g.fillRect(x * s, y * s + (i * s) / 4, s, s / 4);
+        if (vert) g.fillRect(x * s + (i * s) / wedges, y * s, s / wedges, s);
+        else g.fillRect(x * s, y * s + (i * s) / wedges, s, s / wedges);
       }
+      // tile seam
+      g.strokeStyle = "rgba(0,0,0,0.35)";
+      g.lineWidth = 2;
+      g.strokeRect(x * s + 1, y * s + 1, s - 2, s - 2);
     }
-  noise(g, S, S, 0.08, 2000);
+  noise(g, S, S, 0.07, 3500);
+  grime(g, S, S, 8, "0,0,0", 0.15);
   const t = finish(c);
   cache.set(k, t);
   return t;

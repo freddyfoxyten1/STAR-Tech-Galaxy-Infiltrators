@@ -21,7 +21,7 @@ import {
   Vector3,
 } from "three";
 import * as P from "./models";
-import { M, box, cyl } from "./models";
+import { M, box, cyl, rbox } from "./models";
 import { bumpOf, cleanPanelTex, cloudTex, diamondPlateTex, grateTex, hologramTex, panelTex, planetTex, spaceTex, woodTex, wornMetalTex } from "./textures";
 import { Dresser } from "./dressing";
 import { buildDropship } from "./dropship";
@@ -188,35 +188,36 @@ export const FREIGHTER: MapDef = {
   windows: WINDOWS,
   solid: [[1, 9], [1, 10], [2, 9], [1, 20], [1, 21], [2, 21], [64, 9], [64, 10], [63, 9], [64, 21], [64, 20], [63, 21]],
   dock: true,
-  fog: [0x07090d, 0.03],
+  hemi: 0.42,
+  fog: [0x05070b, 0.036],
   flicker: ["lcorr", "cargo", "bunk3", "fuel1"],
 };
 
 /** Worn, riveted ship plating for the freighter's walls. */
 const WORN_WALLS: Record<string, [string, number]> = {
-  navyWall: ["#26354f", 2],
-  domeWall: ["#8a7862", 7],
-  habWall: ["#5e6c78", 5],
-  mineWall: ["#4b3b2e", 16],
-  whiteWall: ["#aeb4b9", 4],
-  greyWall: ["#5a6168", 6],
-  redWall: ["#582628", 4],
-  brownWall: ["#5b4838", 3],
-  greenWall: ["#3d5543", 5],
-  blueWall: ["#374766", 4],
-  rustWall: ["#665644", 14],
-  engWall: ["#33373c", 7],
-  podWall: ["#565c63", 9],
+  navyWall: ["#1e2a40", 3],
+  domeWall: ["#7a6a54", 8],
+  habWall: ["#525e68", 6],
+  mineWall: ["#433428", 18],
+  whiteWall: ["#9aa0a6", 5],
+  greyWall: ["#4e555c", 8],
+  redWall: ["#4e2022", 5],
+  brownWall: ["#524032", 4],
+  greenWall: ["#354a3a", 6],
+  blueWall: ["#2f3d58", 5],
+  rustWall: ["#5a4a3a", 16],
+  engWall: ["#2a2e32", 9],
+  podWall: ["#4a5056", 11],
 };
 /** Clean pale station panels for the Academy. */
 const CLEAN_WALLS: Record<string, [string, string, string?]> = {
-  acadWall: ["#d4dce4", "#8c98a4", "#39c6ff"],
-  greyWall: ["#b4bdc6", "#76818c", "#ffb040"],
-  navyWall: ["#3b5070", "#1c2a3e", "#39c6ff"],
-  whiteWall: ["#e0e5e9", "#98a2ab", "#39c6ff"],
-  engWall: ["#2c3137", "#15181c"],
-  greenWall: ["#6b8676", "#3a4d41", "#7dffa0"],
-  podWall: ["#a39886", "#6a604f", "#ffb040"],
+  acadWall: ["#dce4ec", "#8490a0", "#39c6ff"],
+  greyWall: ["#c0c8d0", "#6e7a86", "#ffb040"],
+  navyWall: ["#425878", "#182436", "#39c6ff"],
+  whiteWall: ["#e6ebef", "#92a0aa", "#39c6ff"],
+  engWall: ["#262b31", "#12151a"],
+  greenWall: ["#73907e", "#3a4d41", "#7dffa0"],
+  podWall: ["#aea390", "#6a604f", "#ffb040"],
 };
 
 function mat(key: string, style: "worn" | "clean" = "worn"): MeshStandardMaterial {
@@ -781,18 +782,30 @@ export class Level {
     this.addProp(P.captainChair(), 5.8, 15.5, -Math.PI / 2, { w: 0.9, d: 0.9, h: 1.3, sight: false });
     const main = P.consoleDesk("#6fe8ff", "bridgeMain", 1.6);
     this.addProp(main, 1.9, 15.5, Math.PI / 2, { w: 1.6, d: 0.8, h: 1.0, sight: false });
+    // secondary nav console
+    this.addProp(P.consoleDesk("#55e6ff", "bridgeNav", 1.1), 7.2, 12.8, Math.PI * 0.15, { w: 1.1, d: 0.75, h: 1.0, sight: false });
+    this.addProp(P.consoleDesk("#55e6ff", "bridgeCom", 1.1), 7.2, 18.2, -Math.PI * 0.15, { w: 1.1, d: 0.75, h: 1.0, sight: false });
     this.cables(9.95, 12.5, -Math.PI / 2);
     this.cables(9.95, 18.5, -Math.PI / 2);
     for (const z of [10.6, 20.4]) this.addProp(P.locker(), 8.4, z, -Math.PI / 2, { w: 0.6, d: 0.5, h: 2.0 });
+    // emergency beacons near bridge doors
+    for (const [x, z] of [[9.3, 13.2], [9.3, 17.8]]) {
+      const beac = new Group();
+      rbox(0.2, 0.35, 0.15, M.darkMetal, 0, 2.4, 0, beac, 0.02);
+      box(0.12, 0.12, 0.08, M.redGlow, 0, 2.45, 0.08, beac);
+      this.addProp(beac, x, z, 0);
+    }
     // ---- Life Support ----
     for (let i = 0; i < 3; i++) {
       const tank = new Group();
       cyl(0.5, 0.5, 2.6, M.white, 0, 1.3, 0, tank, 16);
       cyl(0.52, 0.52, 0.2, M.cyanGlow, 0, 1.9, 0, tank, 16);
       cyl(0.52, 0.52, 0.2, M.darkMetal, 0, 0.1, 0, tank, 16);
+      cyl(0.08, 0.08, 0.15, M.steel, 0.35, 2.55, 0, tank, 8);
       this.addProp(tank, 12.2 + i * 1.4, 8.7, 0, { w: 1.05, d: 1.05, h: 2.6 });
     }
     this.addProp(P.consoleDesk("#5ae0ff", "life", 1.4), 18.2, 8.6, Math.PI, { w: 1.4, d: 0.8, h: 1.0, sight: false });
+    this.addProp(P.barrel(true), 13.5, 11.5, 0.3, { w: 0.65, d: 0.65, h: 0.9 });
     const pipes = new Group();
     for (let i = 0; i < 4; i++) {
       const p = P.pipeRun(9);
@@ -807,6 +820,8 @@ export class Level {
     // ---- Armory ----
     for (let i = 0; i < 3; i++) this.addProp(P.weaponRack(), 12.5 + i * 2.4, 22.6, Math.PI, { w: 1.6, d: 0.4, h: 1.9 });
     for (let i = 0; i < 3; i++) this.addProp(P.locker(), 19.6, 19 + i * 0.7, -Math.PI / 2, { w: 0.6, d: 0.5, h: 2.0 });
+    this.addProp(P.ammoCase(), 13.2, 19.2, 0.4);
+    this.addProp(P.medkit(), 14.0, 19.0, -0.2);
     this.crates(12, 18.8, 1, false);
     // ---- Forward corridor pipes ----
     const fp = new Group();
@@ -881,7 +896,16 @@ export class Level {
     this.crates(52.8, 19.5, 2, true);
     this.crates(55.5, 21.5, 1);
     this.crates(55.6, 12.8, 1, false);
-    for (const [x, z] of [[54.2, 16.6], [54.9, 17.2], [50.5, 14.2]]) this.addProp(P.barrel(x > 54.5), x, z, 0, { w: 0.65, d: 0.65, h: 0.9 });
+    this.crates(51.0, 21.8, 1, false, 0.3);
+    for (const [x, z] of [[54.2, 16.6], [54.9, 17.2], [50.5, 14.2], [53.8, 9.2]]) this.addProp(P.barrel(x > 54.5), x, z, 0, { w: 0.65, d: 0.65, h: 0.9 });
+    // emergency lighting posts in the cargo bay
+    for (const [x, z] of [[50.2, 15.5], [54.8, 15.5]]) {
+      const post = new Group();
+      cyl(0.06, 0.08, 2.2, M.darkMetal, 0, 1.1, 0, post, 8);
+      box(0.2, 0.1, 0.15, M.orangeGlow, 0, 2.15, 0.05, post);
+      box(0.1, 0.08, 0.08, M.redGlow, 0, 2.3, 0.05, post);
+      this.addProp(post, x, z, 0);
+    }
     this.cables(56.9, 10.5, -Math.PI / 2);
     this.cables(48.1, 21, Math.PI / 2);
     // ---- Engineering ----
@@ -921,7 +945,8 @@ export class Level {
   }
 
   private buildLights(): void {
-    this.group.add(new HemisphereLight(0x8a9ab8, 0x241a14, this.def.hemi ?? 0.7));
+    const darkShip = this.def.id === "freighter";
+    this.group.add(new HemisphereLight(darkShip ? 0x6a7a90 : 0x8a9ab8, darkShip ? 0x1a120e : 0x241a14, this.def.hemi ?? 0.7));
     for (let i = 0; i < 5; i++) {
       const l = new PointLight(0xffffff, 0, 10, 1.6);
       this.group.add(l);
@@ -932,9 +957,11 @@ export class Level {
       const cx = (r.x0 + r.x1 + 1) / 2;
       const cz = (r.z0 + r.z1 + 1) / 2;
       const area = (r.x1 - r.x0 + 1) * (r.z1 - r.z0 + 1);
-      this.lightDefs.push({ x: cx, z: cz, room: r, color: r.light, intensity: r.lightI, distance: Math.sqrt(area) * 2.2 + 6 });
+      // freighter rooms run slightly hotter point lights so emergency fixtures read against darker hemi
+      const boost = darkShip ? 1.15 : this.def.id === "training" ? 1.08 : 1;
+      this.lightDefs.push({ x: cx, z: cz, room: r, color: r.light, intensity: r.lightI * boost, distance: Math.sqrt(area) * 2.2 + 6 });
       // ceiling light panels
-      const panel = new MeshBasicMaterial({ color: new Color(r.light).lerp(new Color(0xffffff), 0.5) });
+      const panel = new MeshBasicMaterial({ color: new Color(r.light).lerp(new Color(0xffffff), darkShip ? 0.35 : 0.5) });
       this.panelMats.set(r.id, { m: panel, c: panel.color.clone() });
       // domed rooms have no ceiling to hang panels from
       if (this.def.domes?.includes(r.id)) continue;
