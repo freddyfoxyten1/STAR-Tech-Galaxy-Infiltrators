@@ -587,27 +587,65 @@ export function wornMetalTex(key: string, base: string, opts: { cols?: number; r
   return t;
 }
 
-/** Glossy composite armour with faint panel seams (heroes). */
+/** Glossy composite armour with panel seams, micro-hex weave and edge wear (heroes). */
 export function armourTex(key: string, base: string): Texture {
-  const k = `armour:${key}`;
+  const k = `armour:${key}:v2`;
   if (cache.has(k)) return cache.get(k)!;
-  const S = 256;
+  const S = 512;
   const [c, g] = canvas(S, S);
   g.fillStyle = base;
   g.fillRect(0, 0, S, S);
-  grime(g, S, S, 20, "255,255,255", 0.05);
-  noise(g, S, S, 0.05, 1500);
-  g.strokeStyle = "rgba(0,0,0,0.55)";
-  g.lineWidth = 2;
+  // subtle carbon-fibre / hex weave
+  g.strokeStyle = "rgba(255,255,255,0.04)";
+  g.lineWidth = 1;
+  for (let y = 0; y < S; y += 10) {
+    g.beginPath();
+    for (let x = 0; x < S; x += 12) {
+      const ox = (y / 10) % 2 ? 6 : 0;
+      g.moveTo(x + ox, y);
+      g.lineTo(x + ox + 5, y + 4);
+      g.lineTo(x + ox, y + 8);
+    }
+    g.stroke();
+  }
+  grime(g, S, S, 28, "255,255,255", 0.06);
+  noise(g, S, S, 0.06, 3200);
+  // primary panel seams
+  g.strokeStyle = "rgba(0,0,0,0.65)";
+  g.lineWidth = 3;
   g.beginPath();
-  g.moveTo(0, S * 0.33);
-  g.lineTo(S * 0.4, S * 0.33);
-  g.lineTo(S * 0.5, S * 0.45);
-  g.lineTo(S, S * 0.45);
-  g.moveTo(S * 0.7, 0);
-  g.lineTo(S * 0.7, S * 0.45);
+  g.moveTo(0, S * 0.3);
+  g.lineTo(S * 0.38, S * 0.3);
+  g.lineTo(S * 0.48, S * 0.42);
+  g.lineTo(S, S * 0.42);
+  g.moveTo(S * 0.68, 0);
+  g.lineTo(S * 0.68, S * 0.42);
+  g.moveTo(S * 0.2, S * 0.55);
+  g.lineTo(S * 0.2, S);
+  g.moveTo(0, S * 0.72);
+  g.lineTo(S * 0.55, S * 0.72);
   g.stroke();
-  scratches(g, S, S, 60);
+  // highlight bevels
+  g.strokeStyle = "rgba(180,220,190,0.14)";
+  g.lineWidth = 1.5;
+  g.beginPath();
+  g.moveTo(2, S * 0.3 + 2);
+  g.lineTo(S * 0.38, S * 0.3 + 2);
+  g.lineTo(S * 0.48, S * 0.42 + 2);
+  g.lineTo(S - 2, S * 0.42 + 2);
+  g.stroke();
+  // rivet dots along seams
+  rivetRow(g, 8, S * 0.3, S * 0.36, S * 0.3, 28, 2.2);
+  rivetRow(g, S * 0.68, 8, S * 0.68, S * 0.4, 28, 2.2);
+  // STAR-Tech green status pin lights
+  for (let i = 0; i < 5; i++) {
+    g.fillStyle = `rgba(44,255,106,${0.15 + rnd() * 0.25})`;
+    g.beginPath();
+    g.arc(S * 0.78 + i * 10, S * 0.52, 2.5, 0, Math.PI * 2);
+    g.fill();
+  }
+  scratches(g, S, S, 90);
+  grime(g, S, S, 10, "20,30,22", 0.25);
   const t = finish(c);
   cache.set(k, t);
   return t;

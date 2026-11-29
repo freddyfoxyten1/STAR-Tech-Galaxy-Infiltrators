@@ -130,7 +130,7 @@ export class Dresser {
       this.shipWalls();
       this.shipCeilings(this.lv.def.domes ?? []);
       this.doorFrames();
-      this.alienGrowth([["c_fact", 9], ["c_ref", 5], ["c_commons", 3], ["c_tunnel", 2]], false);
+      this.alienGrowth([["c_fact", 12], ["c_ref", 7], ["c_commons", 5], ["c_tunnel", 4], ["c_hab", 3]], false);
       this.brokenPanels(["c_tunnel", "c_commons", "c_hab", "c_ref", "c_power"]);
     } else {
       worn ??= makeWorn();
@@ -140,7 +140,7 @@ export class Dresser {
       this.doorFrames();
       this.shipRooms();
       this.shipStencils();
-      this.alienGrowth();
+      this.alienGrowth([["eng", 10], ["cargo", 7], ["lcorr", 5], ["bridge", 4], ["conf", 3], ["fuel1", 4], ["fuel2", 4]]);
       this.brokenPanels();
     }
     this.dust();
@@ -209,17 +209,27 @@ export class Dresser {
       this.slab(f, 1, 0.12, 0.07, M.darkMetal, 0.06);
       this.slab(f, 1, 0.05, 0.06, M.steel, 0.875);
       this.slab(f, 1, 0.18, 0.13, M.darkMetal, H - 0.09);
+      // continuous mid-rail + subtle strip lighting along every corridor wall
+      this.slab(f, 1, 0.04, 0.03, M.darkMetal, 1.55, 0.01);
       if (f.win) continue;
       if (id === "bridge") this.slab(f, 1, 0.03, 0.02, M.cyanGlow, 1.25);
-      if (id === "eng") this.slab(f, 1, 0.025, 0.05, M.orangeGlow, 0.02, 0.08);
-      if (id === "armory") this.slab(f, 1, 0.03, 0.02, M.redGlow, 1.25);
+      else if (id === "eng" || id === "fuel1" || id === "fuel2") this.slab(f, 1, 0.025, 0.05, M.orangeGlow, 0.02, 0.08);
+      else if (id === "armory") this.slab(f, 1, 0.03, 0.02, M.redGlow, 1.25);
+      else if (id === "cargo" || id === "lcorr" || id === "conf") this.slab(f, 1, 0.02, 0.015, M.greenGlow, 2.4);
+      else this.slab(f, 1, 0.015, 0.012, M.cyanGlow, 2.55);
       const r = hash(f.cx * 7 + f.nx * 3, f.cz * 13 + f.nz * 5);
-      if (r < 0.12) {
+      if (r < 0.16) {
         this.slab(f, 0.6, 0.3, 0.02, M.vent, 0.45, 0.035);
         this.slab(f, 0.66, 0.36, 0.012, M.darkMetal, 0.45, 0.033);
-      } else if (r > 0.93) {
+      } else if (r > 0.9) {
         this.slab(f, 0.62, 0.82, 0.018, W.hatch, 1.6, 0);
         this.slab(f, 0.2, 0.04, 0.04, M.steel, 1.28, 0.018);
+      } else if (r > 0.78 && r <= 0.9) {
+        // wall-mounted status console / diagnostic screen
+        this.slab(f, 0.55, 0.42, 0.04, M.darkMetal, 1.55, 0.02);
+        const scr = new MeshStandardMaterial({ map: screenTex(`wall${f.cx},${f.cz}`, r > 0.85 ? "#3cff78" : "#55e6ff"), emissive: r > 0.85 ? 0x0a4020 : 0x0a3040, emissiveIntensity: 0.8, roughness: 0.35, metalness: 0.1 });
+        this.decal(f, scr, 0.48, 0.34, 1.55, 0, 0.045);
+        this.slab(f, 0.08, 0.08, 0.03, M.greenGlow, 1.85, 0.05, -0.2);
       }
       // structural ribs every 2 m
       const c = f.u + 0.5;
@@ -230,6 +240,8 @@ export class Dresser {
           box(f.alongX ? 0.24 : 0.12, H, f.alongX ? 0.12 : 0.24, W.rib, px, H / 2, pz, this.S);
           const [qx, qz] = this.corner(f, c, 0.125);
           box(f.alongX ? 0.1 : 0.012, H - 0.9, f.alongX ? 0.012 : 0.1, M.steel, qx, H / 2 + 0.1, qz, this.S);
+          // rib-mounted conduit + LED
+          box(f.alongX ? 0.06 : 0.04, 0.04, f.alongX ? 0.04 : 0.06, M.greenGlow, qx, 2.1, qz, this.S);
         }
       }
     }
@@ -294,12 +306,19 @@ export class Dresser {
           box(span, 0.04, 0.34, M.darkMetal, mid, H - 0.27, c, this.S);
         }
       }
-      // caged light fittings
+      // caged light fittings + hanging cable loops for industrial depth
       for (const [px, pz] of this.panels(r)) {
         for (const s of [-1, 1]) box(1.34, 0.02, 0.02, M.darkMetal, px, H - 0.14, pz + s * 0.21, this.S);
         for (const ox of [-0.62, 0, 0.62]) {
           box(0.02, 0.02, 0.44, M.darkMetal, px + ox, H - 0.15, pz, this.S);
           for (const s of [-1, 1]) box(0.02, 0.12, 0.02, M.darkMetal, px + ox, H - 0.09, pz + s * 0.21, this.S);
+        }
+        // soft glow strip under the cage
+        box(1.1, 0.02, 0.28, M.cyanGlow, px, H - 0.32, pz, this.S);
+        // dangling power leads
+        if (hash(px * 11, pz * 17) > 0.55) {
+          const lead = cyl(0.015, 0.015, 0.45, M.cable, px + 0.5, H - 0.5, pz + 0.15, this.S, 5);
+          lead.rotation.z = 0.35;
         }
       }
     }

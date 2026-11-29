@@ -9,9 +9,9 @@
  *   music layers (menu, intro, ambient, combat, hangar) → musicBus → duck → pause filter ┘
  *   (each music layer has a matching reverb send that fades with it)
  *
- * Music is step-sequenced in D minor: a heroic hangar theme for the menu, a taiko build for the
- * dropship ride, and in missions an eerie stealth bed that crossfades into a driving combat track
- * as robots get suspicious / spot you (setTension).
+ * Music is step-sequenced in D minor / industrial modes: a cold STAR-Tech hangar anthem for the
+ * menu, a tense dropship war-drum build for the ride, and in missions a sonar stealth bed that
+ * crossfades into an aggressive infiltration combat track as robots get suspicious / spot you.
  */
 let ctx: AudioContext | null = null;
 let master: GainNode;
@@ -253,7 +253,7 @@ let ride: { g: GainNode; f: BiquadFilterNode; o: OscillatorNode; src: AudioBuffe
 let clockMode: MusicMode = "off";
 let nextStep = 0;
 let step = 0;
-const BPM: Record<MusicMode, number> = { menu: 92, intro: 84, game: 138, off: 100 };
+const BPM: Record<MusicMode, number> = { menu: 96, intro: 88, game: 142, off: 100 };
 const spb = (): number => 60 / BPM[clockMode] / 4; // sixteenth notes
 
 function makeLayer(): Layer {
@@ -267,25 +267,27 @@ function makeLayer(): Layer {
   return { g, w, dry: g, wet: w, target: 0 };
 }
 
-/** Sustained sources that just fade with their layer: the freighter's hum and the hangar's air handling. */
+/** Sustained beds: freighter reactor hum + cold sonar bed; hangar bay air handlers + mains. */
 function drones(): void {
   const c = ctx!;
-  // mission bed: low detuned saws on D through a slowly breathing filter, plus ship air
+  // mission bed: darker detuned saws breathing through a colder filter, plus ship air
   const lp = c.createBiquadFilter();
   lp.type = "lowpass";
-  lp.frequency.value = 300;
-  lp.Q.value = 2.5;
+  lp.frequency.value = 260;
+  lp.Q.value = 3.2;
   const lfo = c.createOscillator();
-  lfo.frequency.value = 0.06;
+  lfo.frequency.value = 0.045;
   const lfoG = c.createGain();
-  lfoG.gain.value = 140;
+  lfoG.gain.value = 160;
   lfo.connect(lfoG).connect(lp.frequency);
   lfo.start();
   for (const [f, v] of [
-    [36.7, 0.06],
-    [36.95, 0.06],
-    [55, 0.04],
-    [73.4, 0.018],
+    [29.14, 0.055], // Bb0
+    [36.71, 0.07], // D1
+    [36.95, 0.055],
+    [55.0, 0.035],
+    [73.42, 0.022],
+    [110.0, 0.01],
   ]) {
     const o = c.createOscillator();
     o.type = "sawtooth";
@@ -296,31 +298,44 @@ function drones(): void {
     o.start();
   }
   lp.connect(layers.amb.g);
+  // soft high "reactor" shimmer
+  const shim = c.createOscillator();
+  shim.type = "triangle";
+  shim.frequency.value = 740;
+  const shimF = c.createBiquadFilter();
+  shimF.type = "bandpass";
+  shimF.frequency.value = 740;
+  shimF.Q.value = 8;
+  const shimG = c.createGain();
+  shimG.gain.value = 0.008;
+  shim.connect(shimF).connect(shimG).connect(layers.amb.g);
+  shim.start();
   const air = c.createBufferSource();
   air.buffer = brownBuf;
   air.loop = true;
   const airF = c.createBiquadFilter();
   airF.type = "lowpass";
-  airF.frequency.value = 260;
+  airF.frequency.value = 220;
   const airG = c.createGain();
-  airG.gain.value = 0.09;
+  airG.gain.value = 0.1;
   air.connect(airF).connect(airG).connect(layers.amb.g);
   air.start();
-  // hangar: big air handlers and a faint mains hum
+  // hangar: big air handlers, faint mains, distant bay PA hiss
   const h = c.createBufferSource();
   h.buffer = brownBuf;
   h.loop = true;
   const hf = c.createBiquadFilter();
   hf.type = "lowpass";
-  hf.frequency.value = 180;
+  hf.frequency.value = 170;
   const hg = c.createGain();
-  hg.gain.value = 0.08;
+  hg.gain.value = 0.09;
   h.connect(hf).connect(hg).connect(layers.hangar.g);
   h.start();
   for (const [f, v] of [
-    [50, 0.012],
-    [100, 0.005],
-    [150, 0.002],
+    [50, 0.014],
+    [100, 0.006],
+    [150, 0.003],
+    [200, 0.0015],
   ]) {
     const o = c.createOscillator();
     o.frequency.value = f;
@@ -362,37 +377,47 @@ function tom(t: number, out: Out, vol: number, f: number): void {
   nz({ type: "bandpass", f0: f * 4, f1: f * 2, dur: 0.08, vol: vol * 0.3, at: t, out, wet: 0.35 });
 }
 
-// ---- menu theme "Hangar Bay 2": 16 bars, i–VI–III–VII / i–VI–iv–V in D minor
+// ---- menu theme "Enforcement Bay": cold industrial pads + military pulse + STAR-Tech brass
 const MENU_CHORDS: { bass: number; pad: number[] }[] = [
-  { bass: 38, pad: [57, 62, 65, 69] }, // Dm
-  { bass: 34, pad: [58, 62, 65, 70] }, // Bb
-  { bass: 41, pad: [57, 60, 65, 69] }, // F
-  { bass: 36, pad: [55, 60, 64, 67] }, // C
-  { bass: 38, pad: [57, 62, 65, 69] }, // Dm
-  { bass: 34, pad: [58, 62, 65, 70] }, // Bb
-  { bass: 43, pad: [55, 58, 62, 67] }, // Gm
-  { bass: 45, pad: [57, 61, 64, 69] }, // A
+  { bass: 38, pad: [50, 57, 62, 65, 69] }, // Dm add9
+  { bass: 34, pad: [53, 58, 62, 65, 70] }, // Bb
+  { bass: 31, pad: [50, 55, 58, 62, 67] }, // G
+  { bass: 36, pad: [55, 60, 64, 67, 72] }, // C
+  { bass: 38, pad: [50, 57, 62, 65, 69] }, // Dm
+  { bass: 41, pad: [53, 57, 60, 65, 69] }, // F
+  { bass: 43, pad: [55, 58, 62, 67, 70] }, // Gm
+  { bass: 45, pad: [57, 61, 64, 69, 73] }, // A
 ];
-/** the heroic horn line over the second half: [16th from bar 8, midi note, length in 16ths] */
+/** Heroic brass call-sign for STAR-Tech: [16th from bar 8, midi, length in 16ths] */
 const MENU_LEAD: [number, number, number][] = [
-  [0, 69, 8],
+  [0, 69, 4],
+  [4, 70, 4],
   [8, 74, 8],
-  [16, 77, 12],
-  [28, 76, 4],
-  [32, 77, 6],
-  [38, 76, 2],
+  [16, 77, 6],
+  [22, 76, 2],
+  [24, 74, 4],
+  [28, 70, 4],
+  [32, 69, 4],
+  [36, 72, 4],
   [40, 74, 8],
-  [48, 70, 16],
-  [64, 67, 8],
+  [48, 77, 4],
+  [52, 81, 4],
+  [56, 79, 4],
+  [60, 77, 4],
+  [64, 74, 8],
   [72, 70, 8],
-  [80, 74, 12],
-  [92, 72, 4],
-  [96, 73, 8],
-  [104, 76, 8],
-  [112, 69, 14],
+  [80, 69, 4],
+  [84, 67, 4],
+  [88, 69, 8],
+  [96, 74, 6],
+  [102, 76, 2],
+  [104, 77, 8],
+  [112, 81, 6],
+  [118, 79, 2],
+  [120, 77, 8],
 ];
-const ARP = [0, 1, 2, 3, 2, 1, 2, 3, 0, 1, 2, 3, 4, 3, 2, 1];
-const OSTINATO = [0, 3, 6, 8, 11, 14];
+const ARP = [0, 2, 1, 3, 2, 4, 3, 1, 0, 2, 4, 3, 2, 1, 3, 4];
+const OSTINATO = [0, 3, 6, 8, 10, 11, 14];
 
 function menuStep(s: number, t: number): void {
   const L = layers.menu;
@@ -404,64 +429,75 @@ function menuStep(s: number, t: number): void {
   const ch = MENU_CHORDS[Math.floor(bar / 2)];
   const intro = loop === 0 && bar < 2;
   if (pos === 0 && bar % 2 === 0) {
-    pad(ch.pad, t, sp * 32, L, 0.014);
-    tone({ f0: mf(ch.bass - 12), a: 0.8, hold: sp * 32 - 0.8, dur: 1.2, vol: 0.05, at: t, out: L });
+    pad(ch.pad, t, sp * 32, L, 0.016);
+    tone({ f0: mf(ch.bass - 12), a: 0.9, hold: sp * 32 - 0.9, dur: 1.4, vol: 0.055, at: t, out: L });
+    // cold fifth above the pad for that military sci-fi sheen
+    tone({ type: "triangle", f0: mf(ch.pad[2] + 12), a: 1.2, hold: sp * 28, dur: 1.8, vol: 0.012, lp: 1800, at: t, out: L, wet: 0.85 });
   }
   if (!intro) {
     if (OSTINATO.includes(pos)) {
       const acc = pos === 0 || pos === 8;
-      tone({ f0: mf(ch.bass), dur: sp * 2.2, vol: acc ? 0.15 : 0.1, at: t, out: L });
-      tone({ type: "sawtooth", f0: mf(ch.bass + 12), dur: sp * 1.6, vol: 0.03, lp: 480, at: t, out: L });
+      tone({ f0: mf(ch.bass), dur: sp * 2.4, vol: acc ? 0.16 : 0.1, at: t, out: L });
+      tone({ type: "sawtooth", f0: mf(ch.bass + 12), dur: sp * 1.8, vol: 0.035, lp: 520, at: t, out: L });
+      if (acc) tone({ type: "square", f0: mf(ch.bass + 24), dur: sp * 0.6, vol: 0.012, lp: 900, at: t, out: L });
     }
     const tones = [ch.pad[1], ch.pad[2], ch.pad[3], ch.pad[1] + 12, ch.pad[2] + 12];
-    const n = mf(tones[ARP[pos]] + 12);
-    const pan = pos % 2 ? 0.35 : -0.35;
-    tone({ type: "triangle", f0: n, dur: 0.2, vol: 0.026, lp: 3400, at: t, out: L, wet: 0.45, pan });
-    tone({ type: "triangle", f0: n, dur: 0.2, vol: 0.01, lp: 2200, at: t + sp * 3, out: L, wet: 0.7, pan: -pan }); // dotted-eighth echo
+    const n = mf(tones[ARP[pos] % tones.length] + 12);
+    const pan = pos % 2 ? 0.4 : -0.4;
+    tone({ type: "triangle", f0: n, dur: 0.22, vol: 0.03, lp: 3600, at: t, out: L, wet: 0.5, pan });
+    tone({ type: "triangle", f0: n * 1.005, dur: 0.22, vol: 0.012, lp: 2400, at: t + sp * 3, out: L, wet: 0.75, pan: -pan });
+    // soft radio "data tick" every bar — STAR-Tech command net
+    if (pos === 7) nz({ type: "bandpass", f0: 2800, f1: 1600, q: 4, dur: 0.04, vol: 0.012, at: t, out: L, wet: 0.2, pan: 0.5 });
   }
-  if (loop > 0 || bar >= 4) {
-    if (pos === 0 || pos === 10) taiko(t, L, pos === 0 ? 0.42 : 0.26);
-    if (bar >= 8 && pos === 8) snare(t, L, 0.1, 0.9);
-    if (bar >= 8 && pos % 2 === 1) hat(t, L, pos % 4 === 3 ? 0.03 : 0.015, 0.2);
-    if (bar === 15 && pos >= 12) tom(t, L, 0.22, 190 - (pos - 12) * 25);
+  if (loop > 0 || bar >= 3) {
+    if (pos === 0 || pos === 10) taiko(t, L, pos === 0 ? 0.46 : 0.28);
+    if (bar >= 6 && (pos === 4 || pos === 12)) snare(t, L, 0.12, 0.85);
+    if (bar >= 6 && pos % 2 === 1) hat(t, L, pos % 4 === 3 ? 0.032 : 0.016, pos % 4 === 1 ? 0.35 : -0.2);
+    if (bar === 15 && pos >= 12) tom(t, L, 0.24, 200 - (pos - 12) * 28);
+    if (bar % 8 === 7 && pos === 14) nz({ type: "highpass", f0: 4500, f1: 2200, dur: 0.35, vol: 0.03, at: t, out: L, wet: 0.5 });
   }
-  if (s2 >= 128) for (const [o, m, len] of MENU_LEAD) if (s2 - 128 === o) horn(mf(m), t, len * sp, L, 0.04);
-  // life in the hangar: far-off clanks and the occasional PA chime
-  if (pos === 4 && Math.random() < 0.18) {
-    const f = rnd(240, 700);
-    tone({ type: "triangle", f0: f, f1: f * 0.9, dur: 0.5, vol: 0.022, at: t + Math.random() * 0.4, out: layers.hangar, wet: 0.95 });
-    nz({ type: "bandpass", f0: f * 3, q: 3, dur: 0.1, vol: 0.02, at: t, out: layers.hangar, wet: 0.95 });
+  if (s2 >= 128) for (const [o, m, len] of MENU_LEAD) if (s2 - 128 === o) horn(mf(m), t, len * sp, L, 0.045);
+  // hangar life: distant metal, bay doors, PA chimes
+  if (pos === 4 && Math.random() < 0.22) {
+    const f = rnd(220, 780);
+    tone({ type: "triangle", f0: f, f1: f * 0.88, dur: 0.55, vol: 0.024, at: t + Math.random() * 0.35, out: layers.hangar, wet: 0.95 });
+    nz({ type: "bandpass", f0: f * 2.8, q: 2.5, dur: 0.12, vol: 0.022, at: t, out: layers.hangar, wet: 0.95 });
   }
-  if (s2 === 100 && loop % 2 === 0) {
-    tone({ f0: 659, dur: 0.9, vol: 0.02, at: t, out: layers.hangar, wet: 0.95 });
-    tone({ f0: 523, dur: 1.3, vol: 0.02, at: t + 0.45, out: layers.hangar, wet: 0.95 });
+  if (s2 === 88 && loop % 2 === 0) {
+    tone({ f0: 784, dur: 0.7, vol: 0.018, at: t, out: layers.hangar, wet: 0.95 });
+    tone({ f0: 659, dur: 1.0, vol: 0.018, at: t + 0.35, out: layers.hangar, wet: 0.95 });
+    tone({ f0: 523, dur: 1.4, vol: 0.016, at: t + 0.75, out: layers.hangar, wet: 0.95 });
   }
 }
 
-// ---- dropship ride: tense taiko build under the briefing
+// ---- dropship ride: war-drum build under the squad briefing
 function introStep(s: number, t: number): void {
   const L = layers.intro;
   const sp = spb();
   const bar = Math.floor(s / 16);
   const pos = s % 16;
-  const build = Math.min(1, 0.4 + bar * 0.12);
+  const build = Math.min(1, 0.35 + bar * 0.11);
   const minor = bar % 4 < 2;
   if (pos === 0 && bar % 2 === 0) {
-    pad(minor ? [50, 57, 62, 65] : [46, 53, 58, 62], t, sp * 32, L, 0.013);
-    tone({ f0: mf(minor ? 26 : 22), a: 0.6, hold: sp * 32 - 0.6, dur: 1.2, vol: 0.09, at: t, out: L });
+    pad(minor ? [50, 57, 62, 65, 69] : [46, 53, 58, 62, 65], t, sp * 32, L, 0.015);
+    tone({ f0: mf(minor ? 26 : 22), a: 0.7, hold: sp * 32 - 0.7, dur: 1.3, vol: 0.1, at: t, out: L });
   }
-  if (pos === 0 || pos === 3 || pos === 8 || pos === 11) taiko(t, L, (pos === 0 || pos === 8 ? 0.45 : 0.25) * build);
-  if (pos % 2 === 0) tone({ type: "sawtooth", f0: mf(minor ? 38 : 34), dur: sp * 1.4, vol: 0.045 * build, lp: 400, at: t, out: L });
-  if (pos % 4 === 2) hat(t, L, 0.02 * build);
-  if (bar % 4 === 3 && pos === 0) nz({ type: "bandpass", f0: 400, f1: 4200, q: 1.4, a: sp * 15, dur: 0.25, vol: 0.05, at: t, out: L, wet: 0.6 });
-  if (bar >= 2 && pos === 0 && bar % 2 === 1) horn(mf(minor ? 62 : 58), t, sp * 12, L, 0.03, 0.7);
+  if (pos === 0 || pos === 3 || pos === 8 || pos === 11) taiko(t, L, (pos === 0 || pos === 8 ? 0.5 : 0.28) * build);
+  if (pos === 6 || pos === 14) snare(t, L, 0.08 * build, 0.7);
+  if (pos % 2 === 0) tone({ type: "sawtooth", f0: mf(minor ? 38 : 34), dur: sp * 1.5, vol: 0.05 * build, lp: 420, at: t, out: L });
+  if (pos % 4 === 2) hat(t, L, 0.024 * build);
+  // rising alarm harmonics as the bay doors open
+  if (bar % 4 === 3 && pos === 0) nz({ type: "bandpass", f0: 380, f1: 4800, q: 1.6, a: sp * 14, dur: 0.3, vol: 0.055, at: t, out: L, wet: 0.65 });
+  if (bar >= 2 && pos === 0 && bar % 2 === 1) horn(mf(minor ? 62 : 58), t, sp * 12, L, 0.034, 0.75);
+  if (bar >= 4 && pos === 8) horn(mf(minor ? 65 : 60), t, sp * 6, L, 0.028, 0.6);
 }
 
-// ---- missions: stealth bed + combat track on one 138 bpm clock
-const RIFF = [0, 0, 12, 0, 0, 3, 0, -2, 0, 0, 12, 0, 5, 3, 0, -2];
-const ROOTS = [38, 38, 34, 36]; // D D Bb C
-const QUALITY: Record<number, number> = { 38: 3, 34: 4, 36: 4 };
-const EERIE = [74, 77, 72, 81, 69];
+// ---- missions: cold sonar stealth → industrial infiltration combat
+const RIFF = [0, 0, 12, 0, -2, 3, 0, 7, 0, 0, 12, 5, 3, 0, -2, 0];
+const RIFF_B = [0, 7, 12, 7, 3, 0, 5, 12, 0, 3, 7, 12, 15, 12, 7, 3];
+const ROOTS = [38, 38, 34, 31, 38, 36, 34, 45]; // D D Bb G D C Bb A
+const QUALITY: Record<number, number> = { 38: 3, 34: 4, 36: 4, 31: 3, 45: 4 };
+const EERIE = [74, 77, 81, 72, 69, 79, 70];
 
 function gameStep(s: number, t: number): void {
   const sp = spb();
@@ -469,37 +505,53 @@ function gameStep(s: number, t: number): void {
   const pos = s % 16;
   const A = layers.amb;
   const C = layers.act;
-  // ---- stealth: a slow heartbeat, eerie high tones, hull groans and a far sonar ping
-  if (pos % 8 === 0) tone({ f0: 58, f1: 42, dur: 0.28, vol: 0.07, at: t, out: A });
-  if (pos % 8 === 2) tone({ f0: 52, f1: 40, dur: 0.24, vol: 0.04, at: t, out: A });
+  // ---- stealth: slow dual heartbeat, cold high tones, hull groans, sonar ping
+  if (pos % 8 === 0) tone({ f0: 54, f1: 38, dur: 0.32, vol: 0.075, at: t, out: A });
+  if (pos % 8 === 2) tone({ f0: 48, f1: 36, dur: 0.26, vol: 0.045, at: t, out: A });
   if (pos === 0 && bar % 4 === 0) {
     const m = EERIE[Math.floor(bar / 4) % EERIE.length];
-    tone({ f0: mf(m), a: 1.6, hold: 1.4, dur: 2.5, vol: 0.02, at: t, out: A, wet: 0.9 });
-    tone({ type: "triangle", f0: mf(m - 12), detune: 7, a: 1.6, hold: 1.4, dur: 2.5, vol: 0.012, at: t, out: A, wet: 0.9 });
+    tone({ f0: mf(m), a: 1.8, hold: 1.6, dur: 2.8, vol: 0.022, at: t, out: A, wet: 0.92 });
+    tone({ type: "triangle", f0: mf(m - 12), detune: 9, a: 1.8, hold: 1.6, dur: 2.8, vol: 0.014, at: t, out: A, wet: 0.92 });
+    tone({ type: "sine", f0: mf(m + 7), a: 2.0, hold: 1.0, dur: 2.2, vol: 0.008, at: t + 0.4, out: A, wet: 0.95 });
   }
-  if (pos === 8 && Math.random() < 0.18) {
-    const f = rnd(80, 190);
-    tone({ type: "sawtooth", f0: f, f1: f * 0.78, a: 0.4, dur: 1.2, vol: 0.022, lp: 520, at: t, out: A, wet: 0.8 });
+  if (pos === 8 && Math.random() < 0.22) {
+    const f = rnd(70, 200);
+    tone({ type: "sawtooth", f0: f, f1: f * 0.72, a: 0.45, dur: 1.4, vol: 0.024, lp: 480, at: t, out: A, wet: 0.85 });
   }
-  if (pos === 0 && bar % 8 === 6) tone({ f0: 1760, dur: 1.4, vol: 0.01, at: t, out: A, wet: 0.95 });
+  // far sonar / motion-tracker ping
+  if (pos === 0 && bar % 8 === 6) {
+    tone({ f0: 1480, f1: 920, dur: 1.6, vol: 0.012, at: t, out: A, wet: 0.96 });
+    tone({ f0: 2200, dur: 0.08, vol: 0.008, at: t, out: A, wet: 0.5 });
+  }
+  // sparse radio static — you're deep in hostile ground
+  if (pos === 12 && bar % 4 === 1) nz({ type: "bandpass", f0: 3200, f1: 1800, q: 2, dur: 0.15, vol: 0.014, at: t, out: A, wet: 0.4, pan: rnd(-0.6, 0.6) });
   if (tension < 0.05) return;
-  // ---- suspicious and up: the driving bass riff and ticking hats
-  const root = ROOTS[bar % 4];
-  const third = QUALITY[root];
-  tone({ type: "sawtooth", f0: mf(root + RIFF[pos]), dur: sp * 0.9, vol: pos % 4 === 0 ? 0.075 : 0.05, lp: 1000, lpEnd: 280, q: 2.5, at: t, out: C });
-  if (pos % 4 === 0) tone({ f0: mf(root), dur: sp * 3.2, vol: 0.11, at: t, out: C });
-  hat(t, C, pos % 2 ? 0.034 : 0.016, pos % 4 === 1 ? 0.3 : -0.15);
-  if (tension < 0.6) return;
-  // ---- full fight: drums, horn stabs, a pulsing arp and fills
-  if (pos === 0 || pos === 7 || pos === 8 || (pos === 14 && bar % 2 === 1)) kick(t, C, 0.5);
-  if (pos === 4 || pos === 12) snare(t, C, 0.17, 0.4);
-  if (bar % 2 === 0 && (pos === 0 || pos === 10)) for (const iv of [12, 12 + third, 19]) horn(mf(root + iv), t, sp * 1.6, C, 0.028, 0.35);
-  if (bar % 4 === 3 && pos >= 12) tom(t, C, 0.26, 210 - (pos - 12) * 32);
+  // ---- suspicious+: driving bass riff + ticking hats (infiltration heartbeat)
+  const root = ROOTS[bar % ROOTS.length];
+  const third = QUALITY[root] ?? 3;
+  const phrase = bar % 8 < 4 ? RIFF : RIFF_B;
+  tone({ type: "sawtooth", f0: mf(root + phrase[pos]), dur: sp * 0.95, vol: pos % 4 === 0 ? 0.08 : 0.052, lp: 1100, lpEnd: 260, q: 2.8, at: t, out: C });
+  if (pos % 4 === 0) tone({ f0: mf(root), dur: sp * 3.4, vol: 0.12, at: t, out: C });
+  hat(t, C, pos % 2 ? 0.036 : 0.017, pos % 4 === 1 ? 0.35 : -0.2);
+  if (pos === 6 || pos === 14) nz({ type: "highpass", f0: 6000, dur: 0.025, vol: 0.02, at: t, out: C, pan: pos === 6 ? -0.4 : 0.4 });
+  if (tension < 0.55) return;
+  // ---- full fight: industrial drums, brass stabs, pulsing infiltration arp
+  if (pos === 0 || pos === 7 || pos === 8 || (pos === 14 && bar % 2 === 1)) kick(t, C, 0.52);
+  if (pos === 4 || pos === 12) snare(t, C, 0.18, 0.45);
+  if (pos === 10) snare(t, C, 0.08, 0.3); // ghost snare
+  if (bar % 2 === 0 && (pos === 0 || pos === 10)) for (const iv of [12, 12 + third, 19]) horn(mf(root + iv), t, sp * 1.7, C, 0.03, 0.4);
+  if (bar % 4 === 1 && pos === 8) horn(mf(root + 15), t, sp * 3, C, 0.025, 0.5);
+  if (bar % 4 === 3 && pos >= 12) tom(t, C, 0.28, 220 - (pos - 12) * 34);
   if (pos % 2 === 0) {
-    const arp = [0, 7, 12, 7, third, 7, 12, third + 12][(pos / 2) % 8];
-    tone({ type: "square", f0: mf(root + 24 + arp), dur: 0.08, vol: 0.012, lp: 2800, at: t, out: C, wet: 0.3, pan: pos % 4 ? 0.3 : -0.3 });
+    const arp = [0, 7, 12, 7, third, 7, 12, third + 12, 19, 12, 7, third][(pos / 2 + (bar % 3)) % 12];
+    tone({ type: "square", f0: mf(root + 24 + arp), dur: 0.07, vol: 0.014, lp: 3000, at: t, out: C, wet: 0.35, pan: pos % 4 ? 0.35 : -0.35 });
   }
-  if (bar % 8 === 0 && pos === 0) nz({ type: "highpass", f0: 5000, f1: 3000, dur: 1.4, vol: 0.05, at: t, out: C, wet: 0.6 }); // crash
+  if (bar % 8 === 0 && pos === 0) nz({ type: "highpass", f0: 5200, f1: 2800, dur: 1.5, vol: 0.055, at: t, out: C, wet: 0.65 });
+  // combat radio chatter blip
+  if (bar % 8 === 5 && pos === 2) {
+    tone({ type: "square", f0: 880, dur: 0.04, vol: 0.02, lp: 2000, at: t, out: C, pan: 0.5 });
+    tone({ type: "square", f0: 660, dur: 0.06, vol: 0.016, lp: 1800, at: t + 0.05, out: C, pan: 0.5 });
+  }
 }
 
 function schedule(): void {

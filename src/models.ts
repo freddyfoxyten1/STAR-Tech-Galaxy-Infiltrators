@@ -278,15 +278,25 @@ export interface RobotRig {
 }
 
 function newEye(parent: Object3D, r: number, x: number, y: number, z: number): [Mesh, MeshStandardMaterial] {
-  const mat = new MeshStandardMaterial({ color: 0xff2a1a, emissive: 0xff2010, emissiveIntensity: 2.5 });
+  const mat = new MeshStandardMaterial({ color: 0xff2a1a, emissive: 0xff2010, emissiveIntensity: 3.2 });
   const socket = cyl(r * 1.6, r * 1.9, r * 0.9, M.darkMetal, x, y, z - r * 0.35, parent, 16);
   socket.rotation.x = Math.PI / 2;
   const ring = torus(r * 1.35, r * 0.18, M.chrome, parent);
   ring.position.set(x, y, z + r * 0.05);
+  // outer targeting reticle glow
+  const glowRing = torus(r * 1.55, r * 0.06, M.redGlow, parent);
+  glowRing.position.set(x, y, z + r * 0.12);
   // armoured brow over the eye
   rbox(r * 4, r * 0.7, r * 1.6, M.gunmetal, x, y + r * 1.7, z - r * 0.2, parent);
+  // side sensor studs
+  for (const s of [-1, 1]) {
+    sphere(r * 0.22, M.redGlow, x + s * r * 1.8, y, z + r * 0.15, parent, 6);
+    rbox(r * 0.35, r * 0.9, r * 0.5, M.darkMetal, x + s * r * 2.1, y + r * 0.2, z - r * 0.1, parent);
+  }
   const eye = sphere(r, mat, x, y, z, parent, 16);
   eye.scale.z = 0.6;
+  // iris slit
+  box(r * 0.15, r * 1.1, r * 0.05, M.gunBlack, x, y, z + r * 0.55, parent);
   return [eye, mat];
 }
 
@@ -368,12 +378,15 @@ function mechTorso(body: Group, w: number, h: number, d: number, y: number, num:
   upper.rotation.x = 0.1; // hunched forward
   // main chest block
   rbox(w, h, d, M.gunmetal, 0, 0, 0, upper, Math.min(w, h, d) * 0.12);
-  // V chest plates
+  // V chest plates + hazard warning chevrons
   for (const s of [-1, 1]) {
     const p = rbox(w * 0.54, h * 0.82, d * 0.16, M.gunmetal, s * w * 0.24, -h * 0.02, d * 0.52, upper);
     p.rotation.y = -s * 0.28;
     rbox(w * 0.1, h * 0.5, d * 0.1, M.darkMetal, s * w * 0.44, -h * 0.05, d * 0.46, upper);
+    rbox(w * 0.08, h * 0.55, d * 0.04, M.hazard, s * w * 0.32, -h * 0.05, d * 0.58, upper).rotation.y = -s * 0.28;
   }
+  // glowing chest rib slits
+  for (let i = 0; i < 4; i++) box(w * 0.5, h * 0.02, 0.01, M.redGlow, 0, h * 0.2 - i * h * 0.12, d * 0.52, upper);
   // unit plate (e.g. "V1.5"): a wide stamped plate so the version number fits
   const plateMat = new MeshStandardMaterial({ map: labelTex(num, "#1c1f22", "#a2a8ae", 256, 152, `bold ${plateFont(num)}px Impact, Arial Black, sans-serif`), metalness: 0.55, roughness: 0.45 });
   plateMat.bumpMap = bumpOf(plateMat.map!);
@@ -415,7 +428,10 @@ function shoulder(arm: Group, side: number, s: number): void {
   const paul = rbox(0.42 * s, 0.34 * s, 0.5 * s, M.gunmetal, side * 0.1 * s, 0.12 * s, 0, arm);
   paul.rotation.z = -side * 0.25;
   rbox(0.44 * s, 0.06 * s, 0.52 * s, M.darkMetal, side * 0.1 * s, 0.3 * s, 0, arm).rotation.z = -side * 0.25;
+  // hazard stripe + status LEDs on pauldrons
+  rbox(0.12 * s, 0.08 * s, 0.48 * s, M.hazard, side * 0.1 * s, 0.28 * s, 0.02 * s, arm).rotation.z = -side * 0.25;
   rbox(0.08 * s, 0.2 * s, 0.3 * s, M.redGlow, side * 0.3 * s, 0.1 * s, 0.1 * s, arm).scale.set(0.2, 0.2, 1);
+  for (let i = 0; i < 3; i++) box(0.03 * s, 0.03 * s, 0.02 * s, i === 1 ? M.orangeGlow : M.redGlow, side * 0.28 * s, 0.18 * s - i * 0.05 * s, 0.22 * s, arm);
 }
 
 /** Font size (px, on a 256-wide plate texture) that fits a unit number like "V1.5" or "V1.20". */
@@ -465,6 +481,8 @@ function drone(): RobotRig {
     box(0.012, 0.2, 0.012, M.redGlow, s * 0.255, 1.2, 0.23, body);
   }
   botPlate(body, "V1.1", 0.13, 0, 1.13, 0.27);
+  // scout hazard band across the chest
+  rbox(0.55, 0.05, 0.06, M.hazard, 0, 1.35, 0.26, body, 0.01);
   rbox(0.7, 0.09, 0.4, M.darkMetal, 0, 1.46, -0.02, body, 0.03);
   // back: comms pack, radar dish, tall antenna mast
   rbox(0.4, 0.36, 0.2, M.darkMetal, 0, 1.24, -0.29, body, 0.04);
@@ -714,6 +732,12 @@ function warlord(): RobotRig {
   const L = mechLeg(body, -1, 0.55, 0.62, 0.62, 0.34, true);
   const R = mechLeg(body, 1, 0.55, 0.62, 0.62, 0.34, true);
   const [eye, eyeMat] = mechTorso(body, 1.45, 1.0, 0.95, 2.05, "V1.20");
+  // warlord command crown + lateral threat plates
+  rbox(0.9, 0.12, 0.5, M.hazard, 0, 2.95, 0.35, body, 0.02);
+  for (const s of [-1, 1]) {
+    rbox(0.2, 0.7, 0.5, M.gunmetal, s * 0.85, 2.3, 0.1, body, 0.04);
+    box(0.04, 0.5, 0.04, M.redGlow, s * 0.95, 2.3, 0.35, body);
+  }
   const muzzles: Object3D[] = [];
   const spinners: Object3D[] = [];
   const armL = pivot(body, -1.0, 2.35, 0);
@@ -722,6 +746,7 @@ function warlord(): RobotRig {
     // huge shoulder box with a sensor screen face
     rbox(0.8, 0.66, 0.9, M.gunmetal, s * 0.3, 0.28, 0, arm);
     rbox(0.84, 0.1, 0.94, M.darkMetal, s * 0.3, 0.62, 0, arm);
+    rbox(0.55, 0.08, 0.92, M.hazard, s * 0.3, 0.55, 0, arm);
     rbox(0.5, 0.36, 0.04, M.vent, s * 0.3, 0.3, 0.46, arm);
     box(0.44, 0.04, 0.01, M.redGlow, s * 0.3, 0.46, 0.48, arm);
     for (let i = 0; i < 3; i++) rbox(0.06, 0.5, 0.9, M.darkMetal, s * (0.62 + i * 0.001), 0.28, 0, arm).position.x = s * (0.05 + i * 0.25);
@@ -929,40 +954,68 @@ function arm(parent: Object3D, S: Vector3, T: Vector3, s: number, pole: Vector3,
   void emblem;
 }
 
-function helmet(parent: Object3D, y: number, s: number): void {
+/** Per-hero helmet silhouettes so Barracks reads at a glance. */
+function helmet(parent: Object3D, y: number, s: number, id: HeroId): void {
   const h = pivot(parent, 0, y, 0.01);
-  const dome = sphere(0.158 * s, M.armor, 0, 0, 0, h, 24);
-  dome.scale.set(1, 1.04, 1.12);
-  // gold visor band wrapping the front
-  const vis = new Mesh(cached("visor", () => new SphereGeometry(0.163, 24, 8, Math.PI / 2 - 1.05, 2.1, 1.35, 0.42)), M.visor);
-  vis.scale.set(s, s * 1.04, s * 1.12);
+  const accent = id === "cloya" ? M.cyanGlow : id === "dax" ? M.orangeGlow : M.greenGlow;
+  const visorMat =
+    id === "brutus"
+      ? new MeshStandardMaterial({ color: 0xb89020, metalness: 1, roughness: 0.12, emissive: 0x5a3800, emissiveIntensity: 0.55 })
+      : id === "cloya"
+        ? new MeshStandardMaterial({ color: 0x6ec8e8, metalness: 1, roughness: 0.08, emissive: 0x1a6080, emissiveIntensity: 0.7 })
+        : id === "dax"
+          ? new MeshStandardMaterial({ color: 0xd87828, metalness: 1, roughness: 0.12, emissive: 0x6a3000, emissiveIntensity: 0.55 })
+          : M.visor;
+  const domeR = id === "brutus" ? 0.17 : id === "cloya" ? 0.148 : 0.158;
+  const dome = sphere(domeR * s, M.armor, 0, id === "brutus" ? 0.01 * s : 0, 0, h, 24);
+  dome.scale.set(id === "brutus" ? 1.08 : 1, id === "brutus" ? 1.08 : 1.04, id === "brutus" ? 1.18 : 1.12);
+  // visor band — shape varies by role
+  const visSpan = id === "cloya" ? 2.35 : id === "brutus" ? 1.9 : 2.1;
+  const vis = new Mesh(
+    cached(`visor${id}`, () => new SphereGeometry(0.163, 24, 8, Math.PI / 2 - visSpan / 2, visSpan, id === "dax" ? 1.2 : 1.35, id === "dax" ? 0.55 : 0.42)),
+    visorMat,
+  );
+  vis.scale.set(s * (id === "brutus" ? 1.08 : 1), s * 1.04, s * (id === "brutus" ? 1.18 : 1.12));
   h.add(vis);
-  // visor frame
-  const brow = rbox(0.27 * s, 0.035 * s, 0.1 * s, M.armorLight, 0, 0.035 * s, 0.13 * s, h, 0.015);
+  const brow = rbox((id === "brutus" ? 0.32 : 0.27) * s, (id === "brutus" ? 0.05 : 0.035) * s, 0.1 * s, M.armorLight, 0, 0.035 * s, 0.13 * s, h, 0.015);
   brow.rotation.x = -0.25;
-  // jaw guard
-  rbox(0.2 * s, 0.08 * s, 0.13 * s, M.armor, 0, -0.1 * s, 0.07 * s, h, 0.03);
-  for (let i = 0; i < 3; i++) box(0.12 * s, 0.008 * s, 0.01 * s, M.gunBlack, 0, -0.09 * s - i * 0.015 * s, 0.137 * s, h);
-  // ear pieces + side lamp + top rail
+  // jaw / respirator
+  rbox((id === "brutus" ? 0.24 : 0.2) * s, (id === "brutus" ? 0.11 : 0.08) * s, 0.13 * s, M.armor, 0, -0.1 * s, 0.07 * s, h, 0.03);
+  for (let i = 0; i < (id === "brutus" ? 4 : 3); i++) box(0.12 * s, 0.008 * s, 0.01 * s, M.gunBlack, 0, -0.09 * s - i * 0.015 * s, 0.137 * s, h);
   for (const sd of [-1, 1]) {
     cyl(0.055 * s, 0.055 * s, 0.05 * s, M.armorLight, sd * 0.16 * s, -0.015 * s, 0, h, 14).rotation.z = Math.PI / 2;
     cyl(0.03 * s, 0.03 * s, 0.055 * s, M.gunBlack, sd * 0.165 * s, -0.015 * s, 0, h, 10).rotation.z = Math.PI / 2;
   }
+  if (id === "brutus") {
+    // riot brow crest + faceplate studs
+    rbox(0.06 * s, 0.08 * s, 0.28 * s, M.armorLight, 0, 0.18 * s, -0.02 * s, h, 0.015);
+    for (const sd of [-1, 1]) rbox(0.08 * s, 0.14 * s, 0.1 * s, M.armor, sd * 0.18 * s, -0.02 * s, 0.08 * s, h, 0.02);
+  } else if (id === "cloya") {
+    // scout sensor stalk + rangefinder
+    span(new Vector3(-0.02 * s, 0.12 * s, -0.08 * s), new Vector3(-0.06 * s, 0.32 * s, -0.14 * s), 0.008 * s, M.gunBlack, h, 5, 0.012 * s);
+    sphere(0.016 * s, accent, -0.06 * s, 0.32 * s, -0.14 * s, h, 6);
+    rbox(0.1 * s, 0.04 * s, 0.08 * s, M.gunBlack, 0.14 * s, 0.02 * s, 0.1 * s, h, 0.01);
+  } else if (id === "dax") {
+    // demo tech goggle ridge + blast collar
+    rbox(0.3 * s, 0.04 * s, 0.12 * s, M.gunBlack, 0, 0.06 * s, 0.12 * s, h, 0.01);
+    cyl(0.1 * s, 0.12 * s, 0.1 * s, M.armorLight, 0, -0.18 * s, 0.02 * s, h, 14);
+  }
   rbox(0.03 * s, 0.05 * s, 0.07 * s, M.gunBlack, 0.175 * s, 0.05 * s, 0.03 * s, h, 0.01);
-  sphere(0.012 * s, M.greenGlow, 0.19 * s, 0.05 * s, 0.07 * s, h, 6);
+  sphere(0.012 * s, accent, 0.19 * s, 0.05 * s, 0.07 * s, h, 6);
   rbox(0.04 * s, 0.03 * s, 0.26 * s, M.armorLight, 0, 0.165 * s, -0.01 * s, h, 0.012);
-  // neck seal
   cyl(0.07 * s, 0.085 * s, 0.08 * s, M.suit, 0, -0.16 * s, 0, h, 14);
 }
 
-/** A STAR-Tech Enforcement trooper in slide-7 armour, holding their weapon. */
+/** A STAR-Tech Enforcement trooper in role-distinct armour, holding their weapon. */
 export function buildHero(id: HeroId): Group {
   const g = new Group();
   const female = id === "cloya";
   const s = id === "brutus" ? 1.06 : female ? 0.95 : 1;
   const wf = female ? 0.88 : id === "brutus" ? 1.12 : id === "dax" ? 1.05 : 1;
-  const emb = new MeshStandardMaterial({ map: emblemTex(), transparent: true, emissive: 0x2cff6a, emissiveMap: emblemTex(), emissiveIntensity: 0.9, roughness: 0.4, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
-  // ---- legs
+  const glowCol = id === "cloya" ? 0x35d6ff : id === "dax" ? 0xff7a10 : 0x2cff6a;
+  const accent = id === "cloya" ? M.cyanGlow : id === "dax" ? M.orangeGlow : M.greenGlow;
+  const emb = new MeshStandardMaterial({ map: emblemTex(), transparent: true, emissive: glowCol, emissiveMap: emblemTex(), emissiveIntensity: 0.95, roughness: 0.4, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 });
+  // ---- legs (shin plating thicker for Brutus; Cloy lighter recon greaves)
   for (const sd of [-1, 1]) {
     const x = sd * 0.11 * wf;
     rbox(0.13, 0.12, 0.29, M.rubber, x, 0.06, 0.04, g, 0.03);
@@ -970,7 +1023,8 @@ export function buildHero(id: HeroId): Group {
     rbox(0.12, 0.08, 0.14, M.armorLight, x, 0.14, 0.0, g, 0.03);
     const shin = capsule(0.062, 0.32, M.suit, g);
     shin.position.set(x, 0.33, 0);
-    rbox(0.13, 0.34, 0.08, M.armor, x, 0.33, 0.05, g, 0.03);
+    rbox(id === "brutus" ? 0.15 : 0.13, 0.34, id === "brutus" ? 0.1 : 0.08, M.armor, x, 0.33, 0.05, g, 0.03);
+    if (id === "hale") box(0.012, 0.18, 0.012, accent, x + sd * 0.07, 0.36, 0.1, g);
     const knee = sphere(0.072, M.armorLight, x, 0.52, 0.05, g, 14);
     knee.scale.set(1, 0.95, 0.85);
     const thigh = capsule(0.085 * wf, 0.3, M.suit, g);
@@ -980,6 +1034,7 @@ export function buildHero(id: HeroId): Group {
   }
   // thigh holster + pouches
   rbox(0.06, 0.16, 0.1, M.pouch, 0.2 * wf, 0.8, 0.02, g, 0.02);
+  if (id === "dax") rbox(0.08, 0.14, 0.1, M.hazard, -0.22 * wf, 0.78, 0.02, g, 0.02);
   // ---- pelvis + belt
   rbox(0.34 * wf, 0.16, 0.22, M.suit, 0, 0.93, 0, g, 0.05);
   rbox(0.36 * wf, 0.05, 0.25, M.gunBlack, 0, 1.0, 0, g, 0.015);
@@ -990,23 +1045,26 @@ export function buildHero(id: HeroId): Group {
   g.userData.chest = chest;
   const core = capsule(0.15, 0.24, M.suit, chest);
   core.scale.set(1.25 * wf, 1, 0.9);
-  const cp = rbox(0.42 * wf, 0.3, 0.12, M.armor, 0, 0.11, 0.1, chest, 0.05);
+  const cp = rbox(0.42 * wf, id === "brutus" ? 0.34 : 0.3, id === "brutus" ? 0.14 : 0.12, M.armor, 0, 0.11, 0.1, chest, 0.05);
   void cp;
   rbox(0.3 * wf, 0.12, 0.08, M.armorLight, 0, 0.22, 0.15, chest, 0.03);
   for (let i = 0; i < 3; i++) rbox((0.28 - i * 0.02) * wf, 0.055, 0.06, M.armor, 0, -0.05 - i * 0.065, 0.1, chest, 0.02);
   rbox(0.4 * wf, 0.42, 0.1, M.armor, 0, 0.06, -0.11, chest, 0.04);
   torus(0.1, 0.03, M.armorLight, chest).position.set(0, 0.3, 0);
   (chest.children[chest.children.length - 1] as Mesh).rotation.x = Math.PI / 2;
-  decal(emblemTex(), 0.12, 0.12, chest, 0, 0.13, 0.163, 0, 0x2cff6a);
-  box(0.12, 0.012, 0.01, M.greenGlow, 0, 0.03, 0.162, chest);
+  decal(emblemTex(), 0.12, 0.12, chest, 0, 0.13, 0.163, 0, glowCol);
+  box(0.12, 0.012, 0.01, accent, 0, 0.03, 0.162, chest);
+  // chest status strip
+  for (let i = 0; i < 4; i++) box(0.018, 0.018, 0.01, i % 2 ? accent : M.gunBlack, -0.06 + i * 0.04, -0.12, 0.155, chest);
   // grenades on Hale's chest rig
   if (id === "hale") for (const x of [-0.13, 0.13]) cyl(0.028, 0.028, 0.07, M.oliveDark, x * wf, -0.02, 0.15, chest, 10);
-  // ---- shoulders (pauldrons with glowing emblem)
+  // ---- shoulders (pauldrons with glowing emblem) — heavier for Brutus, swept for Cloy
   for (const sd of [-1, 1]) {
-    const pa = new Mesh(cached("pauld", () => new SphereGeometry(0.13, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2)), M.armor);
-    pa.scale.set(1.15 * s, 0.95, 1.25);
+    const paScale = id === "brutus" ? 1.35 : id === "cloya" ? 1.0 : 1.15;
+    const pa = new Mesh(cached(`pauld${id}`, () => new SphereGeometry(0.13, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2)), M.armor);
+    pa.scale.set(paScale * s, id === "brutus" ? 1.05 : 0.95, id === "brutus" ? 1.4 : 1.25);
     pa.position.set(sd * 0.27 * wf, 1.43, 0);
-    pa.rotation.z = -sd * 0.35;
+    pa.rotation.z = -sd * (id === "cloya" ? 0.45 : 0.35);
     g.add(pa);
     const pa2 = new Mesh(cached("pauld2", () => new SphereGeometry(0.115, 18, 8, 0, Math.PI * 2, 0, Math.PI / 2)), M.armorLight);
     pa2.scale.set(1.1 * s, 0.7, 1.15);
@@ -1017,9 +1075,10 @@ export function buildHero(id: HeroId): Group {
     e.position.set(sd * 0.395 * wf, 1.4, 0);
     e.rotation.set(0, sd * Math.PI / 2, sd * 0.3);
     g.add(e);
+    if (id === "brutus") rbox(0.04, 0.12, 0.2, M.hazard, sd * 0.36 * wf, 1.42, 0.05, g, 0.01);
   }
   // ---- helmet
-  helmet(g, 1.66, s);
+  helmet(g, 1.66, s, id);
   // ---- backpacks
   if (id === "dax") {
     rbox(0.44 * wf, 0.56, 0.28, M.pouch, 0, 1.25, -0.3, g, 0.06);
